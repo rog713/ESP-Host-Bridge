@@ -12,7 +12,7 @@ This first public release focuses on:
 
 - macOS standalone install
 - Ubuntu standalone install
-- one host-aware ESPHome YAML: `host-key.yaml`
+- one host-aware ESPHome YAML flash target: `Esphome/host-key.yaml`
 
 Home Assistant add-on, Unraid plugin, and ZimaOS installer support are planned for a later public release.
 
@@ -137,25 +137,19 @@ This release is tested with ESPHome `2026.2.0`.
 
 Newer ESPHome versions may require LVGL/display updates. Recent ESPHome builds changed display rotation handling and LVGL lambda behavior, and may cause compile errors or display artifacts until the YAML is updated.
 
-For this release, use the tested ESPHome version when flashing `host-key.yaml`.
+For this release, use the tested ESPHome version when flashing `Esphome/host-key.yaml`.
 
 ## ESPHome YAML
 
 The public display YAML is:
 
 ```text
-host-key.yaml
+Esphome/host-key.yaml
 ```
 
-The release also includes:
+Keep the `Esphome/` folder together when flashing. It contains the YAML and required font/theme support files.
 
-- `assets/`
-- `fonts/`
-- `includes/`
-- `packages/`
-- `secrets.example.yaml`
-
-Create your own `secrets.yaml` from `secrets.example.yaml` before compiling or flashing.
+Create your own `Esphome/secrets.yaml` from `secrets.example.yaml` before compiling or flashing.
 
 ## Ubuntu Install
 
