@@ -234,13 +234,15 @@ Manual foreground run without the LaunchAgent:
 
 This project is designed around a compact ESP display companion for mini PCs and homelab hosts.
 
+![Pi-Key enclosure](images/pi-key-enclosure-photo.jpg)
+
+Download the enclosure model on MakerWorld: [Pi-Key](https://makerworld.com/en/models/2575571-pi-key#profileId-2840040)
+
 ![Unifi AI-Key Inspired Enclosure for Mini-PCs](images/infinity-key-rpi5-enclosure.png)
 
 ![Pi-Key Internal View](images/pi-key-internal-view.png)
 
 ![Pi-Key Rear View](images/pi-key-rear-view.png)
-
-[MakerWorld model](https://makerworld.com/en/models/2575571-pi-key#profileId-2840040)
 
 More model variants are planned.
 
