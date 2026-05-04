@@ -16,23 +16,31 @@ It runs on a Mac or Ubuntu/Linux host, reads local metrics and optional service 
 | Unraid plugin | Not included in this release |
 | ZimaOS installer | Not included in this release |
 
-## What It Shows
+## Telemetry And Status
 
-Host Bridge can send live host telemetry to the ESP display:
+Host Bridge sends the ESP display a compact stream of host telemetry and service status.
+
+Core host data:
 
 - CPU usage
 - memory usage
 - uptime
 - network RX/TX throughput
 - disk usage
-- disk temperature where available
-- CPU temperature where available
-- GPU temperature and utilization where available
-- fan sensor data where available
-- Docker container status where available
-- VM status where available
 
-The display includes dynamic chart pages for temperature and host activity telemetry, including CPU, disk, GPU, and network-focused views when those data sources are available.
+Hardware sensors, when available:
+
+- CPU temperature
+- disk temperature
+- GPU temperature and utilization
+- fan sensor data where available
+
+Workload status, when available:
+
+- Docker containers
+- virtual machines
+
+The display uses that data for live status pages and dynamic charts, including CPU, disk, GPU, temperature, and network views when the host provides those values.
 
 ![Network telemetry on the ESP display](images/host-bridge-photo-1.jpg)
 
