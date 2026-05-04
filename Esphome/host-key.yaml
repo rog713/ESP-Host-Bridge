@@ -1,7 +1,7 @@
 esphome:
   name: host-key
   friendly_name: Host-Key
-  min_version: 2025.12.0
+  min_version: 2026.2.0
   name_add_mac_suffix: false
   on_boot:
     priority: -100
