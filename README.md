@@ -238,6 +238,8 @@ This project is designed around a compact ESP display companion for mini PCs and
 
 Download the enclosure model on MakerWorld: [Pi-Key](https://makerworld.com/en/models/2575571-pi-key#profileId-2840040)
 
+NUC 14 variants to follow.
+
 ![Unifi AI-Key Inspired Enclosure for Mini-PCs](images/infinity-key-rpi5-enclosure.png)
 
 ![Pi-Key Internal View](images/pi-key-internal-view.png)
