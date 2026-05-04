@@ -1,0 +1,69 @@
+interval:
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (id(display_sleeping)) return false;
+              if (id(ss_last_interaction_ms) == 0) id(ss_last_interaction_ms) = millis();
+              if (id(ss_active)) return false;
+              uint32_t ss_to = (uint32_t)id(ss_timeout_seconds).state;
+              if (ss_to < 10U) ss_to = 10U;
+              return (millis() - id(ss_last_interaction_ms)) >= (ss_to * 1000U);
+          then:
+            - logger.log: "Screen Saver"
+            - lambda: |-
+                id(display_sleeping) = false;
+                if (id(host_power_state) == 3) {
+                  id(host_power_state) = 0;
+                  if (id(host_power_screen) != nullptr) {
+                    lv_obj_add_flag(id(host_power_screen), LV_OBJ_FLAG_HIDDEN);
+                  }
+                }
+                id(ss_active) = true;
+                id(ss_need_clear) = true;
+            - lvgl.page.show: Screen_Saver
+
+      - if:
+          condition:
+            lambda: |-
+              if (id(display_sleeping)) return false;
+              if (id(ss_last_interaction_ms) == 0) id(ss_last_interaction_ms) = millis();
+              uint32_t ss_to = (uint32_t)id(ss_timeout_seconds).state;
+              if (ss_to < 10U) ss_to = 10U;
+              uint32_t sleep_to = (uint32_t)id(idle_pause_timeout_seconds).state;
+              if (sleep_to <= ss_to) sleep_to = ss_to + 1U;
+              return (millis() - id(ss_last_interaction_ms)) >= (sleep_to * 1000U);
+          then:
+            - logger.log: "LVGL is idle"
+            - lambda: |-
+                id(display_sleeping) = true;
+                id(ss_active) = false;
+                id(ss_need_clear) = true;
+            - script.execute: notify_host_display_sleep
+            - delay: 150ms
+            - script.execute: notify_host_display_sleep
+            - delay: 75ms
+            - lvgl.pause
+            - lambda: |-
+                id(my_display).set_brightness((uint8_t)0);
+
+  - interval: 5s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(display_sleeping);
+          then:
+            - script.execute: notify_host_display_sleep
+            - script.execute: notify_host_wifi_status
+
+  - interval: 60s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(esp_wifi_connected) && !id(ss_active) && !id(display_sleeping);
+          then:
+            - script.execute: notify_host_wifi_status
+

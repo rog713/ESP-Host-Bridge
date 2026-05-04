@@ -1,0 +1,279 @@
+id: PIHOLE
+bg_color: 0x001F67
+scrollbar_mode: "OFF"
+scrollable: false
+on_load:
+  then:
+    - lambda: |-
+        id(ui_last_page_idx) = ${PAGE_PIHOLE};
+        id(pihole_dirty) = true;
+        id(hb1_current_view) = "PIHOLE";
+        id(hb1_view_dirty) = true;
+        if (id(pihole_header) != nullptr) {
+          lv_obj_set_style_bg_grad_dir(id(pihole_header), LV_GRAD_DIR_HOR, 0);
+          lv_obj_set_style_bg_color(id(pihole_header), lv_color_make(0x00, 0x15, 0x44), 0);
+          lv_obj_set_style_bg_grad_color(id(pihole_header), lv_color_make(0x00, 0x0B, 0x26), 0);
+          lv_obj_set_style_border_width(id(pihole_header), 1, 0);
+          lv_obj_set_style_border_side(id(pihole_header), LV_BORDER_SIDE_BOTTOM, 0);
+          lv_obj_set_style_border_color(id(pihole_header), lv_color_make(0x2D, 0x58, 0xBC), 0);
+          lv_obj_set_style_border_opa(id(pihole_header), LV_OPA_60, 0);
+        }
+on_swipe_up:
+  then:
+    - lvgl.page.show: HOME_2
+on_swipe_left:
+  then:
+    - lvgl.page.show: PIHOLE_CTRL_1
+on_swipe_right:
+  then:
+    - lvgl.page.show: PIHOLE_CTRL_2
+widgets:
+  - obj:
+      x: 0
+      y: 0
+      width: ${UI_W}
+      height: ${UI_H}
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      scrollbar_mode: "OFF"
+      scrollable: false
+      clickable: false
+      widgets:
+        - obj:
+            id: pihole_header
+            x: 0
+            y: 0
+            width: 100%
+            height: 60
+            bg_color: 0x001544
+            bg_opa: COVER
+            border_width: 0
+            pad_all: 0
+            clickable: true
+            on_long_press:
+              - lvgl.page.show: HOME_2
+            widgets:
+              - label:
+                  align: CENTER
+                  text_color: 0xFFFFFF
+                  text_font: arimo_25
+                  bg_opa: TRANSP
+                  text: "PI-HOLE"
+              - label:
+                  id: pihole_live_label
+                  align: LEFT_MID
+                  x: 16
+                  text_color: 0x86EFAC
+                  text_font: arimo_14
+                  bg_opa: TRANSP
+                  text: "LIVE"
+              - obj:
+                  align: RIGHT_MID
+                  x: -16
+                  width: 34
+                  height: 10
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - obj:
+                        x: 0
+                        y: 1
+                        width: 8
+                        height: 8
+                        radius: 4
+                        bg_color: 0xBFE9FF
+                        bg_opa: COVER
+                        border_width: 1
+                        border_color: 0xE0F2FE
+                        border_opa: "60%"
+                    - obj:
+                        x: 13
+                        y: 1
+                        width: 8
+                        height: 8
+                        radius: 4
+                        bg_color: 0x2D58BC
+                        bg_opa: "55%"
+                        border_width: 1
+                        border_color: 0x7FAEFF
+                        border_opa: "35%"
+                    - obj:
+                        x: 26
+                        y: 1
+                        width: 8
+                        height: 8
+                        radius: 4
+                        bg_color: 0x2D58BC
+                        bg_opa: "55%"
+                        border_width: 1
+                        border_color: 0x7FAEFF
+                        border_opa: "35%"
+        - obj:
+            align: CENTER
+            x: 0
+            y: 0
+            width: ${INFO_FRAME_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - label:
+                  id: pihole_hint_label
+                  align: TOP_MID
+                  y: 66
+                  text_color: 0x9CA3AF
+                  text_font: arimo_16
+                  bg_opa: TRANSP
+                  text: ""
+              - obj:
+                  id: pihole_card
+                  align: CENTER
+                  y: 30
+                  width: ${INFO_CARD_W}
+                  height: ${INFO_CARD_H}
+                  scrollable: false
+                  bg_color: 0x0B1E4A
+                  bg_opa: "72%"
+                  radius: 16
+                  border_width: 1
+                  border_color: 0x2D58BC
+                  border_opa: "45%"
+                  pad_all: 0
+                  widgets:
+                    - label:
+                        id: pihole_status_badge
+                        align: TOP_RIGHT
+                        x: -12
+                        y: 10
+                        text_color: 0x9CA3AF
+                        text_font: arimo_14
+                        bg_color: 0x0B1E4A
+                        bg_opa: "80%"
+                        pad_left: 6
+                        pad_right: 6
+                        pad_top: 2
+                        pad_bottom: 2
+                        radius: 8
+                        text: "WAITING"
+                    - obj:
+                        x: 25
+                        y: 18
+                        width: 10
+                        height: 10
+                        radius: 5
+                        bg_color: 0x38BDF8
+                        bg_opa: COVER
+                        border_width: 0
+                    - label:
+                        x: 42
+                        y: 14
+                        text_color: 0xD1D5DB
+                        text_font: arimo_16
+                        bg_opa: TRANSP
+                        text: "QUERIES"
+                    - label:
+                        id: pihole_queries_value
+                        x: 42
+                        y: 38
+                        width: 132
+                        text_color: 0xE0F2FE
+                        text_font: arimo_34
+                        text_align: RIGHT
+                        bg_opa: TRANSP
+                        long_mode: CLIP
+                        text: "--"
+                    - obj:
+                        x: 208
+                        y: 18
+                        width: 10
+                        height: 10
+                        radius: 5
+                        bg_color: 0xA855F7
+                        bg_opa: COVER
+                        border_width: 0
+                    - label:
+                        x: 225
+                        y: 14
+                        text_color: 0xD1D5DB
+                        text_font: arimo_16
+                        bg_opa: TRANSP
+                        text: "BLOCKED"
+                    - label:
+                        id: pihole_blocked_value
+                        x: 225
+                        y: 38
+                        width: 132
+                        text_color: 0xF3E8FF
+                        text_font: arimo_34
+                        text_align: RIGHT
+                        bg_opa: TRANSP
+                        long_mode: CLIP
+                        text: "--"
+                    - label:
+                        x: 42
+                        y: 104
+                        text_color: 0xD1D5DB
+                        text_font: arimo_16
+                        bg_opa: TRANSP
+                        text: "% BLOCKED"
+                    - label:
+                        id: pihole_pct_value
+                        x: 42
+                        y: 126
+                        width: 120
+                        text_color: 0xE0F2FE
+                        text_font: arimo_25
+                        text_align: RIGHT
+                        bg_opa: TRANSP
+                        long_mode: CLIP
+                        text: "--"
+                    - label:
+                        x: 225
+                        y: 104
+                        text_color: 0xD1D5DB
+                        text_font: arimo_16
+                        bg_opa: TRANSP
+                        text: "CLIENTS"
+                    - label:
+                        id: pihole_clients_value
+                        x: 225
+                        y: 126
+                        width: 120
+                        text_color: 0xF3E8FF
+                        text_font: arimo_25
+                        text_align: RIGHT
+                        bg_opa: TRANSP
+                        long_mode: CLIP
+                        text: "--"
+                    - label:
+                        id: pihole_domains_line
+                        align: TOP_MID
+                        y: 160
+                        width: 332
+                        text_align: CENTER
+                        text_color: 0xD1D5DB
+                        text_font: arimo_16
+                        bg_opa: TRANSP
+                        long_mode: WRAP
+                        text: "Waiting for Pi-hole data"
+                    - label:
+                        id: pihole_detail_line
+                        align: TOP_MID
+                        y: 182
+                        width: 332
+                        height: 20
+                        text_align: CENTER
+                        text_color: 0xBFE9FF
+                        text_font: arimo_14
+                        bg_opa: TRANSP
+                        long_mode: WRAP
+                        text: "Waiting for Host Bridge"

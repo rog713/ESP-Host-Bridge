@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import atexit
 import os
 import re
 import shutil
@@ -35,13 +34,16 @@ else:
     from .integrations import host as host_integration_mod
     from .integrations import vms as vms_integration_mod
 
+_ORIG_GET_CPU_TEMP_READING = metrics_mod.get_cpu_temp_reading
 _ORIG_GET_CPU_TEMP_C = metrics_mod.get_cpu_temp_c
+_ORIG_GET_FAN_RPM_READING = metrics_mod.get_fan_rpm_reading
 _ORIG_GET_FAN_RPM = metrics_mod.get_fan_rpm
 _ORIG_GET_GPU_METRICS = metrics_mod.get_gpu_metrics
 _ORIG_GET_VIRTUAL_MACHINES_FROM_VIRSH = metrics_mod.get_virtual_machines_from_virsh
 _ORIG_VMS_HANDLE_COMMAND = vms_integration_mod.handle_command
 _ORIG_WEBUI_DEFAULT_CFG = cfg_mod.webui_default_cfg
 _ORIG_LIST_CPU_TEMP_SENSOR_CHOICES = metrics_mod.list_cpu_temp_sensor_choices
+_ORIG_LIST_GPU_SENSOR_CHOICES = metrics_mod.list_gpu_sensor_choices
 _ORIG_LIST_FAN_SENSOR_CHOICES = metrics_mod.list_fan_sensor_choices
 _ORIG_LIST_SERIAL_PORT_CHOICES = serial_mod.list_serial_port_choices
 _ORIG_LIST_DISK_DEVICE_CHOICES = metrics_mod.list_disk_device_choices
@@ -237,41 +239,58 @@ def _parse_macmon() -> Dict[str, float]:
     return cached
 
 
-def mac_get_cpu_temp_c(sensor_hint: Optional[str] = None) -> float:
+def mac_get_cpu_temp_reading(sensor_hint: Optional[str] = None) -> tuple[Optional[float], Optional[str]]:
     hint = (sensor_hint or "").strip().lower()
     try:
         mm = _parse_macmon()
         mm_cpu = hm.safe_float(mm.get("cpu_temp_c"), None)
         if hint.startswith("macmon:"):
-            return float(mm_cpu or 0.0)
+            if mm_cpu is not None and mm_cpu > 0:
+                return float(mm_cpu), "macmon:cpu_temp"
+            return None, None
         if mm_cpu is not None and mm_cpu > 0:
-            return float(mm_cpu)
+            return float(mm_cpu), "macmon:cpu_temp"
     except Exception:
         pass
-    return _ORIG_GET_CPU_TEMP_C(sensor_hint)
+    return _ORIG_GET_CPU_TEMP_READING(sensor_hint)
 
 
-def mac_get_fan_rpm(sensor_hint: Optional[str] = None) -> float:
+def mac_get_cpu_temp_c(sensor_hint: Optional[str] = None) -> float:
+    value, _source = mac_get_cpu_temp_reading(sensor_hint)
+    return float(value or 0.0)
+
+
+def mac_get_fan_rpm_reading(sensor_hint: Optional[str] = None) -> tuple[Optional[float], Optional[str]]:
     hint = (sensor_hint or "").strip().lower()
     try:
         mm = _parse_macmon()
         mm_fan = hm.safe_float(mm.get("fan_rpm"), None)
         if hint.startswith("macmon:"):
-            return float(mm_fan or 0.0)
+            if mm_fan is not None and mm_fan >= 0:
+                return float(mm_fan), "macmon:fan_rpm"
+            return None, None
         if mm_fan is not None and mm_fan >= 0:
-            return float(mm_fan)
+            return float(mm_fan), "macmon:fan_rpm"
     except Exception:
         pass
-    return _ORIG_GET_FAN_RPM(sensor_hint)
+    return _ORIG_GET_FAN_RPM_READING(sensor_hint)
 
 
-def mac_get_gpu_metrics(timeout: float) -> Dict[str, float]:
-    out = _ORIG_GET_GPU_METRICS(timeout)
+def mac_get_fan_rpm(sensor_hint: Optional[str] = None) -> float:
+    value, _source = mac_get_fan_rpm_reading(sensor_hint)
+    return float(value or 0.0)
+
+
+def mac_get_gpu_metrics(timeout: float, sensor_hint: Optional[str] = None) -> Dict[str, float]:
+    out = _ORIG_GET_GPU_METRICS(timeout, sensor_hint)
+    hint = (sensor_hint or "").strip().lower()
     saw_data = False
     try:
         mm = _parse_macmon()
         t = hm.safe_float(mm.get("gpu_temp_c"), None)
         u = hm.safe_float(mm.get("gpu_util_pct"), None)
+        if hint and not hint.startswith("macmon:"):
+            return out
         if t is not None and t > 0:
             out["temp_c"] = float(t)
             saw_data = True
@@ -283,6 +302,7 @@ def mac_get_gpu_metrics(timeout: float) -> Dict[str, float]:
         pass
     if saw_data:
         out["available"] = True
+        out["source"] = "macmon:gpu"
     return out
 
 
@@ -302,10 +322,22 @@ def _default_mac_virsh_binary() -> str:
     return "virsh"
 
 
+def _default_mac_docker_socket() -> str:
+    home = str(Path.home())
+    for candidate in (
+        os.path.join(home, ".docker", "run", "docker.sock"),
+        "/var/run/docker.sock",
+    ):
+        if os.path.exists(candidate):
+            return candidate
+    return os.path.join(home, ".docker", "run", "docker.sock")
+
+
 def mac_webui_default_cfg() -> dict[str, Any]:
     cfg = dict(_ORIG_WEBUI_DEFAULT_CFG())
     if hm.platform.system() == "Darwin":
         cfg["virsh_binary"] = _default_mac_virsh_binary()
+        cfg["docker_socket"] = _default_mac_docker_socket()
     return cfg
 
 
@@ -362,6 +394,23 @@ def mac_list_fan_sensor_choices() -> list[str]:
     return out
 
 
+def mac_list_gpu_sensor_choices() -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    try:
+        mm = _parse_macmon()
+        if hm.safe_float(mm.get("gpu_temp_c"), None) is not None or hm.safe_float(mm.get("gpu_util_pct"), None) is not None:
+            seen.add("macmon:gpu")
+            out.append("macmon:gpu")
+    except Exception:
+        pass
+    for v in _ORIG_LIST_GPU_SENSOR_CHOICES():
+        if v not in seen:
+            seen.add(v)
+            out.append(v)
+    return out
+
+
 def mac_list_serial_port_choices() -> list[str]:
     base = _ORIG_LIST_SERIAL_PORT_CHOICES()
     if hm.platform.system() != "Darwin":
@@ -393,9 +442,13 @@ def mac_list_disk_device_choices() -> list[str]:
 
 
 def _apply_mac_overrides() -> None:
+    metrics_mod.get_cpu_temp_reading = mac_get_cpu_temp_reading  # type: ignore[assignment]
+    host_integration_mod.get_cpu_temp_reading = mac_get_cpu_temp_reading  # type: ignore[assignment]
     metrics_mod.get_cpu_temp_c = mac_get_cpu_temp_c  # type: ignore[assignment]
     hm.get_cpu_temp_c = mac_get_cpu_temp_c  # type: ignore[assignment]
     host_integration_mod.get_cpu_temp_c = mac_get_cpu_temp_c  # type: ignore[assignment]
+    metrics_mod.get_fan_rpm_reading = mac_get_fan_rpm_reading  # type: ignore[assignment]
+    host_integration_mod.get_fan_rpm_reading = mac_get_fan_rpm_reading  # type: ignore[assignment]
     metrics_mod.get_fan_rpm = mac_get_fan_rpm  # type: ignore[assignment]
     hm.get_fan_rpm = mac_get_fan_rpm  # type: ignore[assignment]
     host_integration_mod.get_fan_rpm = mac_get_fan_rpm  # type: ignore[assignment]
@@ -408,6 +461,7 @@ def _apply_mac_overrides() -> None:
     cfg_mod.webui_default_cfg = mac_webui_default_cfg  # type: ignore[assignment]
     webui_app_mod.webui_default_cfg = mac_webui_default_cfg  # type: ignore[assignment]
     metrics_mod.list_cpu_temp_sensor_choices = mac_list_cpu_temp_sensor_choices  # type: ignore[assignment]
+    metrics_mod.list_gpu_sensor_choices = mac_list_gpu_sensor_choices  # type: ignore[assignment]
     metrics_mod.list_fan_sensor_choices = mac_list_fan_sensor_choices  # type: ignore[assignment]
     serial_mod.list_serial_port_choices = mac_list_serial_port_choices  # type: ignore[assignment]
     webui_app_mod.list_serial_port_choices = mac_list_serial_port_choices  # type: ignore[assignment]
@@ -415,10 +469,9 @@ def _apply_mac_overrides() -> None:
 
 
 def main() -> int:
-    # Ensure the Web UI spawns the mac wrapper for agent mode, not the default entrypoint.
-    os.environ.setdefault("PORTABLE_HOST_METRICS_SCRIPT", str(Path(__file__).resolve()))
-    atexit.register(_stop_macmon_reader)
-    _apply_mac_overrides()
+    from .platform_bootstrap import apply_platform_overrides
+
+    apply_platform_overrides()
     return app_cli.main()
 
 

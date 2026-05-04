@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import re
 from typing import Any, Dict, Optional
 
 from ..metrics import (
@@ -10,11 +12,20 @@ from ..metrics import (
     get_virtual_machines_from_virsh,
     vm_summary_counts,
 )
+from ..poll_profiles import (
+    POLL_BUCKET_FAST,
+    POLL_BUCKET_MEDIUM,
+    normalize_poll_profile,
+    profile_scaled_interval,
+    resolve_profile_interval,
+)
+from ..zimaos_api import set_zimaos_domain_status
 from .base import (
     CleanerSet,
     CommandContext,
     CommandSpec,
     ConfigFieldSpec,
+    DISPLAY_SLEEP_POLL_MULTIPLIER,
     DashboardCardSpec,
     DashboardDetailSpec,
     DashboardGroupSpec,
@@ -22,9 +33,15 @@ from .base import (
     PollContext,
     PreviewCardSpec,
     PreviewPageSpec,
+    SetupActionSpec,
+    SetupChoiceSpec,
+    poll_due_for_view,
+    record_poll_failure,
+    record_poll_success,
 )
 
 VMS_WARN_INTERVAL_SECONDS = 30.0
+VMS_ACTIVE_POLL_INTERVAL_SECONDS = 4.0
 VMS_DEFAULT_COUNTS = {"running": 0, "stopped": 0, "paused": 0, "other": 0}
 
 VMS_CONFIG_FIELDS = (
@@ -47,6 +64,7 @@ VMS_CONFIG_FIELDS = (
         label="Virsh Binary",
         hint="Path to <code>virsh</code>. Use an absolute path if the Web UI launches outside your shell environment.",
         section_key="virtual_machines",
+        input_id="virshBinaryInput",
         homeassistant_label="Integration Source",
         homeassistant_hint="Home Assistant app mode reads integrations from the Home Assistant Core WebSocket API. This value is ignored.",
         homeassistant_value="Home Assistant Core WebSocket API",
@@ -60,6 +78,7 @@ VMS_CONFIG_FIELDS = (
         label="Virsh URI",
         hint="Optional libvirt connection URI, for example <code>qemu:///system</code>.",
         section_key="virtual_machines",
+        input_id="virshUriInput",
         homeassistant_label="Integration Query",
         homeassistant_hint="Home Assistant app mode groups entity-registry entries by integration domain. This value is ignored.",
         homeassistant_value="config/entity_registry/list_for_display",
@@ -68,14 +87,41 @@ VMS_CONFIG_FIELDS = (
     ConfigFieldSpec(
         "vm_interval",
         "float",
-        5.0,
+        10.0,
         cli_flag="--vm-interval",
         label="VM Poll Interval (s)",
-        hint="How often VM data is refreshed. <code>5</code> is a good default for low-power hosts.",
+        hint="How often VM data is refreshed. <code>10</code> is a safer default for background workload polling.",
         section_key="virtual_machines",
         input_step="0.1",
         homeassistant_label="Integration Poll Interval (s)",
         homeassistant_hint="How often the Home Assistant integration registry is refreshed. <code>5</code> is a good default.",
+    ),
+)
+
+VMS_SETUP_CHOICES = (
+    SetupChoiceSpec(
+        label="Detected Virsh Binaries",
+        section_key="virtual_machines",
+        select_id="virshBinarySelect",
+        placeholder="(click Refresh Virsh Binaries)",
+        refresh_button_id="refreshVirshBinaryBtn",
+        refresh_button_label="Refresh Virsh Binaries",
+        result_id="virshBinaryResult",
+        buttons=(SetupActionSpec("useVirshBinaryBtn", "Use Binary"),),
+        hint="Detected local <code>virsh</code> executables available to the Host Bridge process.",
+        homeassistant_hidden=True,
+    ),
+    SetupChoiceSpec(
+        label="Detected Virsh URIs",
+        section_key="virtual_machines",
+        select_id="virshUriSelect",
+        placeholder="(click Refresh Virsh URIs)",
+        refresh_button_id="refreshVirshUriBtn",
+        refresh_button_label="Refresh Virsh URIs",
+        result_id="virshUriResult",
+        buttons=(SetupActionSpec("useVirshUriBtn", "Use URI"),),
+        hint="Detected libvirt connection URIs that respond on this host.",
+        homeassistant_hidden=True,
     ),
 )
 
@@ -86,6 +132,7 @@ VMS_COMMANDS = (
         patterns=("vm_start:",),
         match_kind="prefix",
         label="Start Virtual Machine",
+        homeassistant_enabled=False,
         preview_target="vms",
         preview_action_id="start",
         preview_label="Start",
@@ -101,6 +148,7 @@ VMS_COMMANDS = (
         label="Stop Virtual Machine",
         destructive=True,
         confirmation_text="Shut down the selected virtual machine",
+        homeassistant_enabled=False,
         preview_target="vms",
         preview_action_id="stop",
         preview_label="Stop",
@@ -116,6 +164,7 @@ VMS_COMMANDS = (
         label="Force Stop Virtual Machine",
         destructive=True,
         confirmation_text="Force stop the selected virtual machine",
+        homeassistant_enabled=False,
     ),
     CommandSpec(
         command_id="vm_restart",
@@ -125,6 +174,7 @@ VMS_COMMANDS = (
         label="Restart Virtual Machine",
         destructive=True,
         confirmation_text="Restart the selected virtual machine",
+        homeassistant_enabled=False,
         preview_target="vms",
         preview_action_id="restart",
         preview_label="Restart",
@@ -355,6 +405,88 @@ def _cache(state: Any) -> Dict[str, Any]:
     return cached
 
 
+def _prefer_unraid_source(ctx: PollContext) -> bool:
+    return (
+        str(os.environ.get("ESP_HOST_BRIDGE_PLATFORM_MODE", "") or "").strip().lower() == "unraid"
+        and not ctx.homeassistant_mode
+        and bool(getattr(ctx.args, "enable_unraid_api", False))
+    )
+
+
+def _prefer_zimaos_source(ctx: PollContext) -> bool:
+    return (
+        str(os.environ.get("ESP_HOST_BRIDGE_PLATFORM_MODE", "") or "").strip().lower() == "zimaos"
+        and not ctx.homeassistant_mode
+        and bool(getattr(ctx.args, "enable_zimaos_api", False))
+    )
+
+
+def _prefer_zimaos_control(ctx: CommandContext) -> bool:
+    return (
+        str(os.environ.get("ESP_HOST_BRIDGE_PLATFORM_MODE", "") or "").strip().lower() == "zimaos"
+        and not ctx.homeassistant_mode
+        and bool(getattr(ctx.args, "enable_zimaos_api", False))
+    )
+
+
+def _unraid_cache(state: Any) -> Dict[str, Any]:
+    integration_cache = getattr(state, "integration_cache", None)
+    if not isinstance(integration_cache, dict):
+        return {}
+    cached = integration_cache.get("unraid")
+    return cached if isinstance(cached, dict) else {}
+
+
+def _zimaos_cache(state: Any) -> Dict[str, Any]:
+    integration_cache = getattr(state, "integration_cache", None)
+    if not isinstance(integration_cache, dict):
+        return {}
+    cached = integration_cache.get("zimaos")
+    return cached if isinstance(cached, dict) else {}
+
+
+def _zimaos_cache_ready(cache: Dict[str, Any]) -> bool:
+    return bool(cache) and cache.get("api_ok") is True and float(cache.get("last_success_ts") or 0.0) > 0.0 and bool(cache.get("vm_items"))
+
+
+def _target_token(value: Any) -> str:
+    text = str(value or "").strip().lower()
+    if not text:
+        return ""
+    return re.sub(r"[^a-z0-9]+", "", text)
+
+
+def _resolve_zimaos_vm_target(target: str, ctx: CommandContext) -> str:
+    text = str(target or "").strip()
+    if not text:
+        return ""
+    items = list(_zimaos_cache(ctx.state).get("vm_items") or [])
+    if not items:
+        return text
+    target_l = text.lower()
+    target_token = _target_token(text)
+    matches: list[str] = []
+    for row in items:
+        if not isinstance(row, dict):
+            continue
+        vm_id = str(row.get("id") or "").strip()
+        vm_uuid = str(row.get("uuid") or "").strip()
+        display = str(row.get("name") or "").strip()
+        candidates = [display, vm_id, vm_uuid]
+        if any(candidate and candidate.lower() == target_l for candidate in candidates):
+            return vm_id or vm_uuid or text
+        if any(candidate and candidate.lower().startswith(target_l) for candidate in candidates):
+            matches.append(vm_id or vm_uuid or text)
+            continue
+        if target_token and any(candidate and _target_token(candidate) == target_token for candidate in candidates):
+            matches.append(vm_id or vm_uuid or text)
+            continue
+        if target_token and any(candidate and _target_token(candidate).startswith(target_token) for candidate in candidates):
+            matches.append(vm_id or vm_uuid or text)
+    matches = [value for value in dict.fromkeys(matches) if value]
+    return matches[0] if len(matches) == 1 else text
+
+
 def validate_cfg(cfg: Dict[str, Any], clean: CleanerSet) -> list[str]:
     errors: list[str] = []
     if clean.clean_float(cfg.get("vm_interval"), 0.0) < 0.0:
@@ -363,15 +495,28 @@ def validate_cfg(cfg: Dict[str, Any], clean: CleanerSet) -> list[str]:
 
 
 def cfg_to_agent_args(cfg: Dict[str, Any], clean: CleanerSet) -> list[str]:
+    zimaos_mode = str(os.environ.get("ESP_HOST_BRIDGE_PLATFORM_MODE", "") or "").strip().lower() == "zimaos"
+    zimaos_api_enabled = clean.clean_bool(cfg.get("zimaos_api_enabled"), False)
+    profile = normalize_poll_profile(cfg.get("poll_profile"))
     argv = [
-        "--virsh-binary",
-        clean.clean_str(cfg.get("virsh_binary"), "virsh"),
         "--vm-interval",
-        str(clean.clean_float(cfg.get("vm_interval"), 5.0)),
+        str(
+            resolve_profile_interval(
+                clean.clean_float(cfg.get("vm_interval"), 10.0),
+                default_interval=10.0,
+                profile=profile,
+                bucket=POLL_BUCKET_MEDIUM,
+            )
+        ),
     ]
-    virsh_uri = clean.clean_str(cfg.get("virsh_uri"), "")
-    if virsh_uri:
-        argv += ["--virsh-uri", virsh_uri]
+    if not (zimaos_mode and zimaos_api_enabled):
+        argv += [
+            "--virsh-binary",
+            clean.clean_str(cfg.get("virsh_binary"), "virsh"),
+        ]
+        virsh_uri = clean.clean_str(cfg.get("virsh_uri"), "")
+        if virsh_uri:
+            argv += ["--virsh-uri", virsh_uri]
     if not clean.clean_bool(cfg.get("vm_polling_enabled"), True):
         argv.append("--disable-vm-polling")
     return argv
@@ -380,10 +525,69 @@ def cfg_to_agent_args(cfg: Dict[str, Any], clean: CleanerSet) -> list[str]:
 def poll(ctx: PollContext) -> Dict[str, Any]:
     cache = _cache(ctx.state)
     enabled = not bool(getattr(ctx.args, "disable_vm_polling", False))
-    interval = max(0.0, float(getattr(ctx.args, "vm_interval", 5.0) or 0.0))
+    profile = normalize_poll_profile(getattr(ctx.args, "poll_profile", "standard"))
+    interval = max(
+        0.0,
+        float(
+            resolve_profile_interval(
+                getattr(ctx.args, "vm_interval", 10.0),
+                default_interval=10.0,
+                profile=profile,
+                bucket=POLL_BUCKET_MEDIUM,
+            )
+            or 0.0
+        ),
+    )
+    active_interval = profile_scaled_interval(
+        VMS_ACTIVE_POLL_INTERVAL_SECONDS,
+        profile=profile,
+        bucket=POLL_BUCKET_FAST,
+        floor=0.5,
+    )
+    prefer_unraid = _prefer_unraid_source(ctx)
+    prefer_zimaos = _prefer_zimaos_source(ctx)
 
-    if enabled and interval > 0.0 and (
-        not cache.get("last_refresh_ts") or (ctx.now - float(cache.get("last_refresh_ts") or 0.0)) >= interval
+    if enabled and prefer_zimaos and _zimaos_cache_ready(_zimaos_cache(ctx.state)):
+        zimaos = _zimaos_cache(ctx.state)
+        items = list(zimaos.get("vm_items") or [])
+        counts = vm_summary_counts(items)
+        cache["items"] = items
+        cache["counts"] = counts
+        cache["api_ok"] = zimaos.get("api_ok")
+        cache["available"] = zimaos.get("available")
+        cache["last_refresh_ts"] = float(zimaos.get("last_refresh_ts") or 0.0)
+        cache["last_success_ts"] = float(zimaos.get("last_success_ts") or 0.0)
+        cache["last_error"] = str(zimaos.get("last_error") or "").strip()
+        cache["last_error_ts"] = float(zimaos.get("last_error_ts") or 0.0)
+    elif enabled and prefer_zimaos:
+        zimaos = _zimaos_cache(ctx.state)
+        cache["items"] = []
+        cache["counts"] = dict(VMS_DEFAULT_COUNTS)
+        cache["api_ok"] = zimaos.get("api_ok")
+        cache["available"] = zimaos.get("available")
+        cache["last_refresh_ts"] = float(zimaos.get("last_refresh_ts") or 0.0)
+        cache["last_success_ts"] = float(zimaos.get("last_success_ts") or 0.0)
+        cache["last_error"] = str(zimaos.get("last_error") or "").strip()
+        cache["last_error_ts"] = float(zimaos.get("last_error_ts") or 0.0)
+    elif enabled and prefer_unraid:
+        unraid = _unraid_cache(ctx.state)
+        items = list(unraid.get("vm_items") or [])
+        counts = vm_summary_counts(items)
+        cache["items"] = items
+        cache["counts"] = counts
+        cache["api_ok"] = unraid.get("api_ok")
+        cache["available"] = unraid.get("available")
+        cache["last_refresh_ts"] = float(unraid.get("last_refresh_ts") or 0.0)
+        cache["last_success_ts"] = float(unraid.get("last_success_ts") or 0.0)
+        cache["last_error"] = str(unraid.get("last_error") or "").strip()
+        cache["last_error_ts"] = float(unraid.get("last_error_ts") or 0.0)
+    elif enabled and poll_due_for_view(
+        cache,
+        ctx,
+        base_interval=interval,
+        active_pages=("VMS",),
+        active_interval=active_interval,
+        sleep_throttle_multiplier=DISPLAY_SLEEP_POLL_MULTIPLIER,
     ):
         try:
             if ctx.homeassistant_mode:
@@ -392,15 +596,12 @@ def poll(ctx: PollContext) -> Dict[str, Any]:
                 items = get_virtual_machines_from_virsh(ctx.args.virsh_binary, ctx.args.virsh_uri, timeout=ctx.args.timeout)
             cache["api_ok"] = True if ctx.homeassistant_mode else None
             cache["available"] = True
-            cache["last_success_ts"] = ctx.now
-            cache["last_error"] = ""
-            cache["last_error_ts"] = 0.0
+            record_poll_success(cache, ctx.now)
         except Exception as exc:
             items = []
             cache["api_ok"] = False if ctx.homeassistant_mode else None
             cache["available"] = False
-            cache["last_error"] = str(exc).strip()[:200]
-            cache["last_error_ts"] = ctx.now
+            record_poll_failure(cache, ctx.now, exc)
             last_warn_ts = float(cache.get("last_warn_ts") or 0.0)
             if (ctx.now - last_warn_ts) >= VMS_WARN_INTERVAL_SECONDS:
                 if ctx.homeassistant_mode:
@@ -431,6 +632,7 @@ def poll(ctx: PollContext) -> Dict[str, Any]:
     last_success_ts = float(cache.get("last_success_ts") or 0.0)
     last_error_ts = float(cache.get("last_error_ts") or 0.0)
     last_error = str(cache.get("last_error") or "").strip()
+    zimaos_active = prefer_zimaos and _zimaos_cache_ready(_zimaos_cache(ctx.state))
     return {
         "enabled": enabled,
         "items": items,
@@ -441,12 +643,16 @@ def poll(ctx: PollContext) -> Dict[str, Any]:
             "integration_id": "vms",
             "enabled": enabled,
             "available": cache.get("available"),
-            "source": "home_assistant_core_websocket" if ctx.homeassistant_mode else "virsh",
+            "source": (
+                "home_assistant_core_websocket"
+                if ctx.homeassistant_mode
+                else "zimaos_api" if zimaos_active else "unraid_graphql" if prefer_unraid else "virsh"
+            ),
             "last_refresh_ts": last_refresh_ts or None,
             "last_success_ts": last_success_ts or None,
             "last_error": last_error or None,
             "last_error_ts": last_error_ts or None,
-            "commands": [spec.command_id for spec in VMS_COMMANDS],
+            "commands": [] if ctx.homeassistant_mode else [spec.command_id for spec in VMS_COMMANDS],
             "api_ok": cache.get("api_ok"),
         },
     }
@@ -482,15 +688,51 @@ def handle_command(cmd: str, ctx: CommandContext) -> bool:
     else:
         return False
 
+    if ctx.homeassistant_mode:
+        logging.info("ignoring Home Assistant integration command over vms transport (CMD=%s)", cmd_s)
+        return True
+
     if not target:
         logging.warning("ignoring VM command with empty target (CMD=%s)", cmd_s)
+        return True
+
+    resolved_target = _resolve_zimaos_vm_target(target, ctx)
+    if resolved_target and resolved_target != target:
+        target = resolved_target
+        parts = (action, target)
+
+    if _prefer_zimaos_control(ctx):
+        action_map = {
+            "start": "power_on",
+            "shutdown": "shut_down",
+            "reboot": "reboot",
+            "destroy": "force_off",
+        }
+        mapped = action_map.get(action)
+        if not mapped:
+            logging.warning("unsupported zimaos vm action %s for %s", action, target)
+            return True
+        try:
+            set_zimaos_domain_status(
+                getattr(ctx.args, "zimaos_api_url", "http://127.0.0.1"),
+                getattr(ctx.args, "zimaos_api_key", ""),
+                ctx.timeout,
+                target,
+                mapped,
+            )
+            logging.info("zimaos vm %s requested for %s", mapped, target)
+        except Exception as exc:
+            logging.warning("zimaos vm %s failed for %s (%s)", mapped, target, exc)
         return True
 
     errors: list[str] = []
     virsh_binary = str(getattr(ctx.args, "virsh_binary", "virsh") or "virsh")
     virsh_uri = getattr(ctx.args, "virsh_uri", None)
+    use_sudo = bool(getattr(ctx.args, "host_cmd_use_sudo", False))
     for candidate_uri in _virsh_uri_candidates(virsh_uri):
         argv = _virsh_cmd(virsh_binary, candidate_uri, *parts)
+        if use_sudo:
+            argv = ["sudo", "-n"] + argv
         try:
             proc = _run_command_capture(argv, ctx.timeout)
             if proc.returncode == 0:
@@ -518,6 +760,7 @@ VMS_INTEGRATION = IntegrationSpec(
     action_group_title="VM Controls",
     homeassistant_action_group_title="Integration Controls",
     config_fields=VMS_CONFIG_FIELDS,
+    setup_choices=VMS_SETUP_CHOICES,
     commands=VMS_COMMANDS,
     dashboard_groups=VMS_DASHBOARD_GROUPS,
     dashboard_details=VMS_DASHBOARD_DETAILS,

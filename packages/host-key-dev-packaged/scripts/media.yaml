@@ -1,0 +1,351 @@
+script:
+  - id: refresh_plex_art
+    then:
+      - lambda: |-
+          id(plex_art_request_inflight) = true;
+      - component.update: plex_art_image
+
+  - id: refresh_jellyfin_art
+    then:
+      - lambda: |-
+          id(jellyfin_art_request_inflight) = true;
+      - component.update: jellyfin_art_image
+
+  - id: sync_sab_page
+    then:
+      - lambda: |-
+          if (id(SABNZBD) == nullptr || id(SABNZBD)->obj == nullptr) return;
+          if (lv_scr_act() != id(SABNZBD)->obj) return;
+
+          const uint32_t now = millis();
+          const uint32_t last = id(sab_last_ms);
+          const bool have_data = last != 0U;
+          const bool stale = have_data && (uint32_t)(now - last) > 30000U;
+          const bool disabled = !id(sab_metrics_enabled);
+
+          auto set_value = [&](lv_obj_t *obj, const std::string &text, lv_color_t color) {
+            if (obj == nullptr) return;
+            lv_label_set_text(obj, text.c_str());
+            lv_obj_set_style_text_color(obj, color, 0);
+          };
+
+          if (id(sab_live_label) != nullptr) {
+            if (disabled) {
+              lv_label_set_text(id(sab_live_label), "DISABLED");
+              lv_obj_set_style_text_color(id(sab_live_label), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else if (!have_data) {
+              lv_label_set_text(id(sab_live_label), "LOADING");
+              lv_obj_set_style_text_color(id(sab_live_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+            } else if (stale) {
+              lv_label_set_text(id(sab_live_label), "STALE");
+              lv_obj_set_style_text_color(id(sab_live_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+            } else {
+              lv_label_set_text(id(sab_live_label), "LIVE");
+              lv_obj_set_style_text_color(id(sab_live_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+            }
+          }
+
+          auto set_summary = [&](const std::string &status_text, lv_color_t status_color, lv_color_t status_border, const std::string &speed_text) {
+            set_value(id(sab_summary_status_value), status_text, status_color);
+            if (id(sab_summary_status_value) != nullptr) {
+              lv_obj_set_style_border_color(id(sab_summary_status_value), status_border, 0);
+            }
+            set_value(id(sab_summary_speed_value), speed_text, lv_color_make(0xE6, 0xF0, 0xFF));
+          };
+
+          auto reset_empty = [&](const std::string &title, const std::string &subtitle, const std::string &status_text, lv_color_t status_color, lv_color_t status_border) {
+            set_summary(status_text, status_color, status_border, "--");
+            set_value(id(sab_current_scope), "queue item", lv_color_make(0x9A, 0xC4, 0xFF));
+            set_value(id(sab_current_state), "--", lv_color_make(0xD1, 0xD5, 0xDB));
+            if (id(sab_current_state) != nullptr) {
+              lv_obj_set_style_border_color(id(sab_current_state), lv_color_make(0x4B, 0x63, 0xA0), 0);
+            }
+            set_value(id(sab_current_name), title, lv_color_make(0xF5, 0xF8, 0xFF));
+            set_value(id(sab_current_subtitle), subtitle, lv_color_make(0xAE, 0xCD, 0xFF));
+          };
+
+          if (disabled) {
+            set_summary("Disabled", lv_color_make(0x9C, 0xA3, 0xAF), lv_color_make(0x5F, 0x94, 0xFF), "--");
+            set_value(id(sab_status_label), "Disabled", lv_color_make(0x9C, 0xA3, 0xAF));
+            reset_empty("SAB Disabled", "Enable SAB polling in Host Bridge", "Disabled", lv_color_make(0x9C, 0xA3, 0xAF), lv_color_make(0x5F, 0x94, 0xFF));
+            id(sab_dirty) = false;
+            return;
+          }
+
+          if (!have_data || stale) {
+            const lv_color_t muted = !have_data ? lv_color_make(0xFC, 0xD3, 0x4D) : lv_color_make(0xFD, 0xBA, 0x74);
+            set_summary(!have_data ? "Waiting" : "Stale", muted, lv_color_make(0x5F, 0x94, 0xFF), "--");
+            set_value(id(sab_status_label), !have_data ? "Waiting for SAB" : "SAB data stale", muted);
+            reset_empty(!have_data ? "Loading SAB data" : "SAB data stale", !have_data ? "Waiting for current queue item" : "Refresh host telemetry", !have_data ? "Waiting" : "Stale", muted, lv_color_make(0x5F, 0x94, 0xFF));
+            id(sab_dirty) = false;
+            return;
+          }
+
+          char speed_buf[24];
+          snprintf(speed_buf, sizeof(speed_buf), "%.1f MB/s", id(sab_speed_mb_last));
+
+          std::string summary_status = id(sab_status_last).empty() ? std::string("Idle") : id(sab_status_last);
+          lv_color_t summary_status_color = lv_color_make(0xE6, 0xF0, 0xFF);
+          lv_color_t current_state_color = lv_color_make(0xD1, 0xD5, 0xDB);
+          if (summary_status == "Downloading" || summary_status == "Running") current_state_color = lv_color_make(0x94, 0xF0, 0xB7);
+          else if (summary_status == "Paused") current_state_color = lv_color_make(0xFC, 0xD3, 0x4D);
+          else if (summary_status == "Failed") current_state_color = lv_color_make(0xFC, 0xA5, 0xA5);
+
+          set_summary(summary_status, summary_status_color, lv_color_make(0x5F, 0x94, 0xFF), speed_buf);
+
+          std::string status_text = summary_status;
+          if (id(sab_warn_count_last) > 0) {
+            status_text += " · ";
+            status_text += std::to_string(id(sab_warn_count_last));
+            status_text += (id(sab_warn_count_last) == 1) ? " warn" : " warns";
+          }
+          set_value(id(sab_status_label), status_text, id(sab_warn_count_last) > 0 ? lv_color_make(0xFD, 0xBA, 0x74) : lv_color_make(0xAA, 0xAA, 0xAA));
+
+          std::string name = "No active queue item";
+          std::string state = "Idle";
+          std::string subtitle = "Waiting for SAB queue data";
+
+          const std::string payload = id(sab_queue_compact_last);
+          if (!payload.empty() && payload != "-") {
+            const size_t end = payload.find(';');
+            const std::string item = (end == std::string::npos) ? payload : payload.substr(0, end);
+            std::string parts[3];
+            size_t part_start = 0;
+            int part_idx = 0;
+            while (part_idx < 3 && part_start <= item.size()) {
+              size_t part_end = item.find('|', part_start);
+              parts[part_idx++] = (part_end == std::string::npos) ? item.substr(part_start) : item.substr(part_start, part_end - part_start);
+              if (part_end == std::string::npos) break;
+              part_start = part_end + 1;
+            }
+            if (!parts[0].empty()) {
+              name = parts[0];
+              state = parts[2].empty() ? parts[1] : parts[2];
+              subtitle = "Active SAB queue item";
+              if (state == "Downloading" || state == "Running") current_state_color = lv_color_make(0x94, 0xF0, 0xB7);
+              else if (state == "Paused") current_state_color = lv_color_make(0xFC, 0xD3, 0x4D);
+              else if (state == "Failed") current_state_color = lv_color_make(0xFC, 0xA5, 0xA5);
+            }
+          } else {
+            current_state_color = lv_color_make(0xD1, 0xD5, 0xDB);
+            subtitle = "Queue is idle";
+          }
+
+          set_value(id(sab_current_scope), "queue item", lv_color_make(0x9A, 0xC4, 0xFF));
+          set_value(id(sab_current_state), state, current_state_color);
+          if (id(sab_current_state) != nullptr) {
+            lv_obj_set_style_border_color(id(sab_current_state), current_state_color, 0);
+          }
+          set_value(id(sab_current_name), name, lv_color_make(0xF5, 0xF8, 0xFF));
+          set_value(id(sab_current_subtitle), subtitle, lv_color_make(0xAE, 0xCD, 0xFF));
+          id(sab_dirty) = false;
+
+  - id: sync_plex_page
+    then:
+      - lambda: |-
+          if (id(PLEX) == nullptr || id(PLEX)->obj == nullptr) return;
+          if (lv_scr_act() != id(PLEX)->obj) return;
+
+          const uint32_t now = millis();
+          const uint32_t last = id(plex_last_ms);
+          const bool have_data = last != 0U;
+          const bool stale = have_data && (uint32_t)(now - last) > 30000U;
+          const bool disabled = !id(plex_metrics_enabled);
+          const bool active = id(plex_count_last) > 0 && !id(plex_title_last).empty();
+
+          auto set_text = [&](lv_obj_t *obj, const std::string &text, lv_color_t color) {
+            if (obj == nullptr) return;
+            lv_label_set_text(obj, text.c_str());
+            lv_obj_set_style_text_color(obj, color, 0);
+          };
+
+          auto set_pill = [&](const std::string &text, lv_color_t text_color, lv_color_t bg_color, lv_color_t border_color) {
+            if (id(plex_now_playing_pill) == nullptr) return;
+            lv_label_set_text(id(plex_now_playing_pill), text.c_str());
+            lv_obj_set_style_text_color(id(plex_now_playing_pill), text_color, 0);
+            lv_obj_set_style_bg_color(id(plex_now_playing_pill), bg_color, 0);
+            lv_obj_set_style_border_color(id(plex_now_playing_pill), border_color, 0);
+          };
+
+          if (id(plex_live_label) != nullptr) {
+            if (disabled) {
+              lv_label_set_text(id(plex_live_label), "DISABLED");
+              lv_obj_set_style_text_color(id(plex_live_label), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else if (!have_data) {
+              lv_label_set_text(id(plex_live_label), "LOADING");
+              lv_obj_set_style_text_color(id(plex_live_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+            } else if (stale) {
+              lv_label_set_text(id(plex_live_label), "STALE");
+              lv_obj_set_style_text_color(id(plex_live_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+            } else {
+              lv_label_set_text(id(plex_live_label), "LIVE");
+              lv_obj_set_style_text_color(id(plex_live_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+            }
+          }
+
+          if (id(plex_art_widget) != nullptr) {
+            if (active && !id(plex_art_loaded_version).empty() && id(plex_art_loaded_version) == id(plex_art_version_last)) {
+              lv_obj_clear_flag(id(plex_art_widget), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_obj_add_flag(id(plex_art_widget), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+          if (id(plex_art_placeholder) != nullptr) {
+            if (!active) {
+              lv_label_set_text(id(plex_art_placeholder), disabled ? "DISABLED" : (!have_data ? "WAITING" : (stale ? "STALE" : "NO PLAYBACK")));
+              lv_obj_clear_flag(id(plex_art_placeholder), LV_OBJ_FLAG_HIDDEN);
+            } else if (id(plex_art_loaded_version).empty() || id(plex_art_loaded_version) != id(plex_art_version_last)) {
+              const bool retry_pending = id(plex_art_retry_after_ms) != 0U && (int32_t) (id(plex_art_retry_after_ms) - now) > 0;
+              lv_label_set_text(id(plex_art_placeholder), id(plex_art_request_inflight) ? "LOADING ART" : (retry_pending ? "ART RETRY" : "LOADING ART"));
+              lv_obj_clear_flag(id(plex_art_placeholder), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_obj_add_flag(id(plex_art_placeholder), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          if (disabled) {
+            set_pill("DISABLED", lv_color_make(0xD1, 0xD5, 0xDB), lv_color_make(0x1F, 0x29, 0x37), lv_color_make(0x6B, 0x72, 0x80));
+            set_text(id(plex_title_value), "Plex polling disabled", lv_color_make(0x9C, 0xA3, 0xAF));
+            set_text(id(plex_subtitle_value), "Enable Plex in Host Bridge setup", lv_color_make(0x6B, 0x72, 0x80));
+            set_text(id(plex_state_value), "Disabled", lv_color_make(0x9C, 0xA3, 0xAF));
+            set_text(id(plex_time_value), "--", lv_color_make(0x9C, 0xA3, 0xAF));
+            if (id(plex_progress_fill) != nullptr) lv_obj_set_width(id(plex_progress_fill), 0);
+            id(plex_dirty) = false;
+            return;
+          }
+
+          if (!have_data || stale || !active) {
+            const std::string title = !have_data ? "Waiting for Plex" : (stale ? "Plex data is stale" : "Nothing playing");
+            const std::string subtitle = !have_data ? "Waiting for active session data" : (stale ? "Session info is too old" : "");
+            const lv_color_t muted = !have_data ? lv_color_make(0xFC, 0xD3, 0x4D) : (stale ? lv_color_make(0xFD, 0xBA, 0x74) : lv_color_make(0x9C, 0xA3, 0xAF));
+            if (!have_data) set_pill("WAITING", lv_color_make(0xFC, 0xD3, 0x4D), lv_color_make(0x3A, 0x29, 0x10), lv_color_make(0xFC, 0xD3, 0x4D));
+            else if (stale) set_pill("STALE", lv_color_make(0xFD, 0xBA, 0x74), lv_color_make(0x3A, 0x21, 0x10), lv_color_make(0xFD, 0xBA, 0x74));
+            else set_pill("IDLE", lv_color_make(0xD1, 0xD5, 0xDB), lv_color_make(0x1E, 0x29, 0x43), lv_color_make(0x93, 0xC5, 0xFD));
+            set_text(id(plex_title_value), title, muted);
+            set_text(id(plex_subtitle_value), subtitle, lv_color_make(0x9C, 0xA3, 0xAF));
+            set_text(id(plex_state_value), !have_data ? "Waiting" : (stale ? "Stale" : "Idle"), muted);
+            set_text(id(plex_time_value), "--", lv_color_make(0x9C, 0xA3, 0xAF));
+            if (id(plex_progress_fill) != nullptr) lv_obj_set_width(id(plex_progress_fill), 0);
+            id(plex_dirty) = false;
+            return;
+          }
+
+          set_pill("NOW PLAYING", lv_color_make(0x86, 0xEF, 0xAC), lv_color_make(0x13, 0x3A, 0x2A), lv_color_make(0x67, 0xE8, 0xA5));
+          set_text(id(plex_title_value), id(plex_title_last), lv_color_make(0xF8, 0xFA, 0xFC));
+          set_text(id(plex_subtitle_value), id(plex_subtitle_last).empty() ? std::string("Now playing") : id(plex_subtitle_last), lv_color_make(0xBF, 0xDB, 0xFE));
+          set_text(id(plex_state_value), id(plex_state_last).empty() ? std::string("Playing") : id(plex_state_last), lv_color_make(0x86, 0xEF, 0xAC));
+          set_text(id(plex_time_value), id(plex_time_last).empty() ? std::string("--") : id(plex_time_last), lv_color_make(0xD1, 0xD5, 0xDB));
+          if (id(plex_progress_fill) != nullptr) {
+            int pct = id(plex_progress_last);
+            if (pct < 0) pct = 0;
+            if (pct > 100) pct = 100;
+            int w = (210 * pct) / 100;
+            if (pct > 0 && w < 6) w = 6;
+            lv_obj_set_width(id(plex_progress_fill), w);
+          }
+          id(plex_dirty) = false;
+
+  - id: sync_jellyfin_page
+    then:
+      - lambda: |-
+          if (id(JELLYFIN) == nullptr || id(JELLYFIN)->obj == nullptr) return;
+          if (lv_scr_act() != id(JELLYFIN)->obj) return;
+
+          const uint32_t now = millis();
+          const uint32_t last = id(jellyfin_last_ms);
+          const bool have_data = last != 0U;
+          const bool stale = have_data && (uint32_t)(now - last) > 30000U;
+          const bool disabled = !id(jellyfin_metrics_enabled);
+          const bool active = id(jellyfin_count_last) > 0 && !id(jellyfin_title_last).empty();
+
+          auto set_text = [&](lv_obj_t *obj, const std::string &text, lv_color_t color) {
+            if (obj == nullptr) return;
+            lv_label_set_text(obj, text.c_str());
+            lv_obj_set_style_text_color(obj, color, 0);
+          };
+
+          auto set_pill = [&](const std::string &text, lv_color_t text_color, lv_color_t bg_color, lv_color_t border_color) {
+            if (id(jellyfin_now_playing_pill) == nullptr) return;
+            lv_label_set_text(id(jellyfin_now_playing_pill), text.c_str());
+            lv_obj_set_style_text_color(id(jellyfin_now_playing_pill), text_color, 0);
+            lv_obj_set_style_bg_color(id(jellyfin_now_playing_pill), bg_color, 0);
+            lv_obj_set_style_border_color(id(jellyfin_now_playing_pill), border_color, 0);
+          };
+
+          if (id(jellyfin_live_label) != nullptr) {
+            if (disabled) {
+              lv_label_set_text(id(jellyfin_live_label), "DISABLED");
+              lv_obj_set_style_text_color(id(jellyfin_live_label), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else if (!have_data) {
+              lv_label_set_text(id(jellyfin_live_label), "LOADING");
+              lv_obj_set_style_text_color(id(jellyfin_live_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+            } else if (stale) {
+              lv_label_set_text(id(jellyfin_live_label), "STALE");
+              lv_obj_set_style_text_color(id(jellyfin_live_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+            } else {
+              lv_label_set_text(id(jellyfin_live_label), "LIVE");
+              lv_obj_set_style_text_color(id(jellyfin_live_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+            }
+          }
+
+          if (id(jellyfin_art_widget) != nullptr) {
+            if (active && !id(jellyfin_art_loaded_version).empty() && id(jellyfin_art_loaded_version) == id(jellyfin_art_version_last)) {
+              lv_obj_clear_flag(id(jellyfin_art_widget), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_obj_add_flag(id(jellyfin_art_widget), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+          if (id(jellyfin_art_placeholder) != nullptr) {
+            if (!active) {
+              lv_label_set_text(id(jellyfin_art_placeholder), disabled ? "DISABLED" : (!have_data ? "WAITING" : (stale ? "STALE" : "NO PLAYBACK")));
+              lv_obj_clear_flag(id(jellyfin_art_placeholder), LV_OBJ_FLAG_HIDDEN);
+            } else if (id(jellyfin_art_loaded_version).empty() || id(jellyfin_art_loaded_version) != id(jellyfin_art_version_last)) {
+              const bool retry_pending = id(jellyfin_art_retry_after_ms) != 0U && (int32_t) (id(jellyfin_art_retry_after_ms) - now) > 0;
+              lv_label_set_text(id(jellyfin_art_placeholder), id(jellyfin_art_request_inflight) ? "LOADING ART" : (retry_pending ? "ART RETRY" : "LOADING ART"));
+              lv_obj_clear_flag(id(jellyfin_art_placeholder), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_obj_add_flag(id(jellyfin_art_placeholder), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          if (disabled) {
+            set_pill("DISABLED", lv_color_make(0xD1, 0xD5, 0xDB), lv_color_make(0x1F, 0x29, 0x37), lv_color_make(0x6B, 0x72, 0x80));
+            set_text(id(jellyfin_title_value), "Jellyfin polling disabled", lv_color_make(0x9C, 0xA3, 0xAF));
+            set_text(id(jellyfin_subtitle_value), "Enable Jellyfin in Host Bridge setup", lv_color_make(0x6B, 0x72, 0x80));
+            set_text(id(jellyfin_state_value), "Disabled", lv_color_make(0x9C, 0xA3, 0xAF));
+            set_text(id(jellyfin_time_value), "--", lv_color_make(0x9C, 0xA3, 0xAF));
+            if (id(jellyfin_progress_fill) != nullptr) lv_obj_set_width(id(jellyfin_progress_fill), 0);
+            id(jellyfin_dirty) = false;
+            return;
+          }
+
+          if (!have_data || stale || !active) {
+            const std::string title = !have_data ? "Waiting for data" : (stale ? "Jellyfin data is stale" : "Nothing playing");
+            const std::string subtitle = !have_data ? "Waiting for active session" : (stale ? "Session info is too old" : "");
+            const lv_color_t muted = !have_data ? lv_color_make(0xFC, 0xD3, 0x4D) : (stale ? lv_color_make(0xFD, 0xBA, 0x74) : lv_color_make(0x9C, 0xA3, 0xAF));
+            if (!have_data) set_pill("WAITING", lv_color_make(0xFC, 0xD3, 0x4D), lv_color_make(0x3A, 0x29, 0x10), lv_color_make(0xFC, 0xD3, 0x4D));
+            else if (stale) set_pill("STALE", lv_color_make(0xFD, 0xBA, 0x74), lv_color_make(0x3A, 0x21, 0x10), lv_color_make(0xFD, 0xBA, 0x74));
+            else set_pill("IDLE", lv_color_make(0xD1, 0xD5, 0xDB), lv_color_make(0x1E, 0x29, 0x43), lv_color_make(0x93, 0xC5, 0xFD));
+            set_text(id(jellyfin_title_value), title, muted);
+            set_text(id(jellyfin_subtitle_value), subtitle, lv_color_make(0x9C, 0xA3, 0xAF));
+            set_text(id(jellyfin_state_value), !have_data ? "Waiting" : (stale ? "Stale" : "Idle"), muted);
+            set_text(id(jellyfin_time_value), "--", lv_color_make(0x9C, 0xA3, 0xAF));
+            if (id(jellyfin_progress_fill) != nullptr) lv_obj_set_width(id(jellyfin_progress_fill), 0);
+            id(jellyfin_dirty) = false;
+            return;
+          }
+
+          set_pill("NOW PLAYING", lv_color_make(0x86, 0xEF, 0xAC), lv_color_make(0x13, 0x3A, 0x2A), lv_color_make(0x67, 0xE8, 0xA5));
+          set_text(id(jellyfin_title_value), id(jellyfin_title_last), lv_color_make(0xF8, 0xFA, 0xFC));
+          set_text(id(jellyfin_subtitle_value), id(jellyfin_subtitle_last).empty() ? std::string("Now playing") : id(jellyfin_subtitle_last), lv_color_make(0xBF, 0xDB, 0xFE));
+          set_text(id(jellyfin_state_value), id(jellyfin_state_last).empty() ? std::string("Playing") : id(jellyfin_state_last), lv_color_make(0x86, 0xEF, 0xAC));
+          set_text(id(jellyfin_time_value), id(jellyfin_time_last).empty() ? std::string("--") : id(jellyfin_time_last), lv_color_make(0xD1, 0xD5, 0xDB));
+          if (id(jellyfin_progress_fill) != nullptr) {
+            int pct = id(jellyfin_progress_last);
+            if (pct < 0) pct = 0;
+            if (pct > 100) pct = 100;
+            int w = (210 * pct) / 100;
+            if (pct > 0 && w < 6) w = 6;
+            lv_obj_set_width(id(jellyfin_progress_fill), w);
+          }
+          id(jellyfin_dirty) = false;

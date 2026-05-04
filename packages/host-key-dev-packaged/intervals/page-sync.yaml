@@ -1,0 +1,147 @@
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (!id(docker_metrics_enabled)) return;
+          const uint32_t last = id(docker_last_ms);
+          if (last == 0U || last == id(docker_summary_last_parsed_ms)) return;
+
+          const std::string x = id(docker_containers_compact).state;
+          int total = 0;
+          int up = 0;
+          int down = 0;
+          size_t start = 0;
+
+          auto to_lower = [&](std::string s) -> std::string {
+            for (size_t i = 0; i < s.size(); i++) {
+              char c = s[i];
+              if (c >= 'A' && c <= 'Z') s[i] = (char)(c - 'A' + 'a');
+            }
+            return s;
+          };
+
+          while (start <= x.size()) {
+            size_t end = x.find(';', start);
+            std::string item = (end == std::string::npos) ? x.substr(start) : x.substr(start, end - start);
+            if (!item.empty()) {
+              size_t sep = item.find('|');
+              if (sep == std::string::npos) sep = item.find('=');
+              if (sep == std::string::npos) sep = item.find('/');
+              std::string name = item.substr(0, sep);
+              std::string status = (sep == std::string::npos) ? "--" : item.substr(sep + 1);
+              if (!name.empty()) {
+                if (status.empty()) status = "--";
+                total++;
+                const std::string ls = to_lower(status);
+                const bool is_up = (ls.find("up") != std::string::npos) || (ls.find("running") != std::string::npos) || (ls.find("healthy") != std::string::npos);
+                if (is_up) up++;
+                else down++;
+              }
+            }
+            if (end == std::string::npos) break;
+            start = end + 1;
+          }
+
+          id(docker_containers_total_last) = (float) total;
+          id(docker_containers_running_last) = (float) up;
+          id(docker_containers_down_last) = (float) down;
+          id(docker_summary_last_parsed_ms) = last;
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(docker_dirty)) return false;
+              if (id(Docker) == nullptr || id(Docker)->obj == nullptr) return false;
+              return lv_scr_act() == id(Docker)->obj;
+          then:
+            - script.execute: sync_docker_ui
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(vms_dirty)) return false;
+              if (id(VMS) == nullptr || id(VMS)->obj == nullptr) return false;
+              return lv_scr_act() == id(VMS)->obj;
+          then:
+            - script.execute: sync_vms_ui
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(sab_dirty)) return false;
+              if (id(SABNZBD) == nullptr || id(SABNZBD)->obj == nullptr) return false;
+              return lv_scr_act() == id(SABNZBD)->obj;
+          then:
+            - script.execute: sync_sab_page
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(plex_dirty)) return false;
+              if (id(PLEX) == nullptr || id(PLEX)->obj == nullptr) return false;
+              return lv_scr_act() == id(PLEX)->obj;
+          then:
+            - script.execute: sync_plex_page
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(jellyfin_dirty)) return false;
+              if (id(JELLYFIN) == nullptr || id(JELLYFIN)->obj == nullptr) return false;
+              return lv_scr_act() == id(JELLYFIN)->obj;
+          then:
+            - script.execute: sync_jellyfin_page
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(pihole_dirty)) return false;
+              if (id(PIHOLE) == nullptr || id(PIHOLE)->obj == nullptr) return false;
+              return lv_scr_act() == id(PIHOLE)->obj;
+          then:
+            - script.execute: sync_pihole_page
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(pihole_dirty) && !id(pihole_ctrl_dirty)) return false;
+              if (id(PIHOLE_CTRL_1) != nullptr && id(PIHOLE_CTRL_1)->obj != nullptr && lv_scr_act() == id(PIHOLE_CTRL_1)->obj) return true;
+              if (id(PIHOLE_CTRL_2) != nullptr && id(PIHOLE_CTRL_2)->obj != nullptr && lv_scr_act() == id(PIHOLE_CTRL_2)->obj) return true;
+              return false;
+          then:
+            - script.execute: sync_pihole_control_page
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (id(PLEX) == nullptr || id(PLEX)->obj == nullptr) return false;
+              if (lv_scr_act() != id(PLEX)->obj) return false;
+              if (!id(plex_metrics_enabled) || id(plex_art_request_inflight)) return false;
+              if (id(plex_title_last).empty() || id(plex_count_last) <= 0) return false;
+              if (id(plex_art_version_last).empty() || id(plex_art_version_last) == "idle") return false;
+              if (id(plex_art_loaded_version) == id(plex_art_version_last)) return false;
+              return id(plex_art_retry_after_ms) == 0U || (int32_t)(millis() - id(plex_art_retry_after_ms)) >= 0;
+          then:
+            - script.execute: refresh_plex_art
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (id(JELLYFIN) == nullptr || id(JELLYFIN)->obj == nullptr) return false;
+              if (lv_scr_act() != id(JELLYFIN)->obj) return false;
+              if (!id(jellyfin_metrics_enabled) || id(jellyfin_art_request_inflight)) return false;
+              if (id(jellyfin_title_last).empty() || id(jellyfin_count_last) <= 0) return false;
+              if (id(jellyfin_art_version_last).empty() || id(jellyfin_art_version_last) == "idle") return false;
+              if (id(jellyfin_art_loaded_version) == id(jellyfin_art_version_last)) return false;
+              return id(jellyfin_art_retry_after_ms) == 0U || (int32_t)(millis() - id(jellyfin_art_retry_after_ms)) >= 0;
+          then:
+            - script.execute: refresh_jellyfin_art

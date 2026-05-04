@@ -14,11 +14,24 @@ from .integrations import (
     integration_cfg_to_agent_args,
     validate_integration_cfg,
 )
+from .poll_profiles import (
+    POLL_BUCKET_TRANSPORT,
+    POLL_PROFILE_CHOICES,
+    POLL_PROFILE_MANUAL,
+    POLL_PROFILE_STANDARD,
+    normalize_poll_profile,
+    poll_profile_is_manual,
+    resolve_profile_interval,
+)
 
 REDACTED_SECRET_TEXT = "..."
 _BUILTIN_SECRET_FIELDS = frozenset({"webui_password_hash", "webui_session_secret"})
 _APP_DIR_NAME = "esp-host-bridge"
 _APP_SUPPORT_DIR_NAME = "ESP Host Bridge"
+
+
+def _is_zimaos_platform_mode() -> bool:
+    return os.environ.get("ESP_HOST_BRIDGE_PLATFORM_MODE", "").strip().lower() == "zimaos"
 
 
 def _platform_webui_config_dir() -> Path:
@@ -148,6 +161,7 @@ def webui_default_cfg() -> Dict[str, Any]:
         "baud": 115200,
         "interval": 1.0,
         "timeout": 2.0,
+        "poll_profile": POLL_PROFILE_STANDARD,
         "allow_host_cmds": False,
         "host_cmd_use_sudo": False,
         "shutdown_cmd": "",
@@ -158,7 +172,29 @@ def webui_default_cfg() -> Dict[str, Any]:
     }
     for field in get_registered_config_fields():
         cfg[field.name] = field.default
+    if _is_zimaos_platform_mode():
+        cfg["zimaos_api_enabled"] = True
     return cfg
+
+
+def poll_profile_interval_defaults() -> Dict[str, Any]:
+    defaults: Dict[str, Any] = {"interval": 1.0}
+    for field in get_registered_config_fields():
+        if str(field.kind) not in {"float", "int"}:
+            continue
+        if not str(field.name).endswith("_interval"):
+            continue
+        defaults[str(field.name)] = field.default
+    return defaults
+
+
+def apply_poll_profile_interval_defaults(cfg: Dict[str, Any]) -> Dict[str, Any]:
+    updated = dict(cfg)
+    if poll_profile_is_manual(updated.get("poll_profile", POLL_PROFILE_STANDARD)):
+        return updated
+    for field_name, default_value in poll_profile_interval_defaults().items():
+        updated[field_name] = default_value
+    return updated
 
 
 def _clean_value_by_kind(kind: str, value: Any, default: Any) -> Any:
@@ -214,6 +250,7 @@ def normalize_cfg(raw: Dict[str, Any]) -> Dict[str, Any]:
     cfg["baud"] = _clean_int(raw.get("baud", cfg["baud"]), cfg["baud"])
     cfg["interval"] = _clean_float(raw.get("interval", cfg["interval"]), cfg["interval"])
     cfg["timeout"] = _clean_float(raw.get("timeout", cfg["timeout"]), cfg["timeout"])
+    cfg["poll_profile"] = normalize_poll_profile(raw.get("poll_profile", cfg["poll_profile"]), cfg["poll_profile"])
     cfg["allow_host_cmds"] = _clean_bool(raw.get("allow_host_cmds", cfg["allow_host_cmds"]), cfg["allow_host_cmds"])
     cfg["host_cmd_use_sudo"] = _clean_bool(raw.get("host_cmd_use_sudo", cfg["host_cmd_use_sudo"]), cfg["host_cmd_use_sudo"])
     cfg["shutdown_cmd"] = _clean_str(raw.get("shutdown_cmd", cfg["shutdown_cmd"]), cfg["shutdown_cmd"])
@@ -223,6 +260,9 @@ def normalize_cfg(raw: Dict[str, Any]) -> Dict[str, Any]:
     cfg["webui_session_secret"] = _clean_str(raw.get("webui_session_secret", cfg["webui_session_secret"]), cfg["webui_session_secret"])
     for field in get_registered_config_fields():
         cfg[field.name] = _clean_value_by_kind(field.kind, raw.get(field.name, cfg[field.name]), cfg[field.name])
+    if _is_zimaos_platform_mode():
+        cfg["zimaos_api_enabled"] = True
+    cfg = apply_poll_profile_interval_defaults(cfg)
     return cfg
 
 def ensure_webui_session_secret(cfg: Dict[str, Any]) -> tuple[Dict[str, Any], bool]:
@@ -240,6 +280,8 @@ def validate_cfg(cfg: Dict[str, Any]) -> tuple[bool, str]:
         return False, "interval must be > 0"
     if _clean_float(cfg.get("timeout"), 0.0) <= 0.0:
         return False, "timeout must be > 0"
+    if normalize_poll_profile(cfg.get("poll_profile"), "") not in POLL_PROFILE_CHOICES:
+        return False, "poll_profile must be standard, sport, ludicrous, or manual"
     errors = validate_integration_cfg(cfg, _cleaners())
     if errors:
         return False, errors[0]
@@ -315,13 +357,24 @@ def redact_cfg(cfg: Dict[str, Any], mask: str = REDACTED_SECRET_TEXT) -> Dict[st
     return redacted
 
 def cfg_to_agent_args(cfg: Dict[str, Any]) -> list[str]:
+    profile = normalize_poll_profile(cfg.get("poll_profile"), POLL_PROFILE_STANDARD)
     argv = [
         "--baud",
         str(_clean_int(cfg.get("baud"), 115200)),
         "--interval",
-        str(_clean_float(cfg.get("interval"), 1.0)),
+        str(
+            resolve_profile_interval(
+                _clean_float(cfg.get("interval"), 1.0),
+                default_interval=1.0,
+                profile=profile,
+                bucket=POLL_BUCKET_TRANSPORT,
+                floor=0.5,
+            )
+        ),
         "--timeout",
         str(_clean_float(cfg.get("timeout"), 2.0)),
+        "--poll-profile",
+        profile,
     ]
     for key, flag in [
         ("serial_port", "--serial-port"),
@@ -353,6 +406,7 @@ def cfg_from_form(form: Any) -> Dict[str, Any]:
             "baud": form.get("baud"),
             "interval": form.get("interval"),
             "timeout": form.get("timeout"),
+            "poll_profile": form.get("poll_profile"),
             "allow_host_cmds": _has_checkbox("allow_host_cmds"),
             "host_cmd_use_sudo": _has_checkbox("host_cmd_use_sudo"),
             "shutdown_cmd": form.get("shutdown_cmd"),
@@ -371,6 +425,7 @@ __all__ = [
     "_clean_int",
     "_clean_str",
     "atomic_write_json",
+    "apply_poll_profile_interval_defaults",
     "cfg_from_form",
     "cfg_to_agent_args",
     "default_webui_config_path",
@@ -379,6 +434,7 @@ __all__ = [
     "load_cfg",
     "migrate_legacy_webui_config",
     "normalize_cfg",
+    "poll_profile_interval_defaults",
     "preserve_secret_fields",
     "redact_cfg",
     "REDACTED_SECRET_TEXT",

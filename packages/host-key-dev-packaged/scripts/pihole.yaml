@@ -1,0 +1,300 @@
+script:
+  - id: sync_pihole_page
+    then:
+      - lambda: |-
+          if (id(PIHOLE) == nullptr || id(PIHOLE)->obj == nullptr) return;
+          if (lv_scr_act() != id(PIHOLE)->obj) return;
+
+          if (id(pihole_hint_label) != nullptr) {
+            if (id(hints_dismissed)) lv_obj_add_flag(id(pihole_hint_label), LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_clear_flag(id(pihole_hint_label), LV_OBJ_FLAG_HIDDEN);
+          }
+
+          const uint32_t now = millis();
+          const bool have = id(pihole_has_data);
+          const uint32_t last_ms = id(pihole_last_ms);
+          const bool stale = have && last_ms != 0U && (uint32_t)(now - last_ms) > 45000U;
+          const bool disabled = !id(pihole_metrics_enabled);
+          const unsigned long age_s = stale && last_ms != 0U ? (unsigned long)((now - last_ms) / 1000U) : 0UL;
+          const bool api_ok = id(pihole_api_ok);
+          const int blocking_state = id(pihole_blocking_state);
+          const unsigned long queries = (unsigned long) id(pihole_queries_today_last);
+          const unsigned long blocked = (unsigned long) id(pihole_blocked_today_last);
+          const unsigned long clients = (unsigned long) id(pihole_unique_clients_last);
+          const unsigned long domains = (unsigned long) id(pihole_domains_last);
+          const unsigned long forwarded = (unsigned long) id(pihole_forwarded_last);
+          const std::string version = id(pihole_version_last).empty() ? std::string("--") : id(pihole_version_last);
+          const float pct_blocked = id(pihole_percent_blocked_last);
+
+          auto set_badge = [&](lv_obj_t *obj, const char *txt, lv_color_t fg, lv_color_t bg, lv_color_t border) {
+            if (obj == nullptr) return;
+            lv_label_set_text(obj, txt);
+            lv_obj_set_style_text_color(obj, fg, 0);
+            lv_obj_set_style_bg_color(obj, bg, 0);
+            lv_obj_set_style_bg_opa(obj, LV_OPA_90, 0);
+            lv_obj_set_style_border_width(obj, 1, 0);
+            lv_obj_set_style_border_color(obj, border, 0);
+            lv_obj_set_style_border_opa(obj, LV_OPA_70, 0);
+            lv_obj_set_style_radius(obj, 8, 0);
+            lv_obj_set_style_pad_left(obj, 6, 0);
+            lv_obj_set_style_pad_right(obj, 6, 0);
+            lv_obj_set_style_pad_top(obj, 2, 0);
+            lv_obj_set_style_pad_bottom(obj, 2, 0);
+          };
+
+          auto set_text = [&](lv_obj_t *obj, const char *txt) {
+            if (obj != nullptr) lv_label_set_text(obj, txt);
+          };
+
+          auto set_dash = [&]() {
+            set_text(id(pihole_queries_value), "--");
+            set_text(id(pihole_blocked_value), "--");
+            set_text(id(pihole_pct_value), "--");
+            set_text(id(pihole_clients_value), "--");
+          };
+
+          if (id(pihole_live_label) != nullptr) {
+            if (disabled) {
+              lv_label_set_text(id(pihole_live_label), "DISABLED");
+              lv_obj_set_style_text_color(id(pihole_live_label), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else if (!have) {
+              lv_label_set_text(id(pihole_live_label), "LOADING");
+              lv_obj_set_style_text_color(id(pihole_live_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+            } else if (stale) {
+              lv_label_set_text(id(pihole_live_label), "STALE");
+              lv_obj_set_style_text_color(id(pihole_live_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+            } else {
+              lv_label_set_text(id(pihole_live_label), "LIVE");
+              lv_obj_set_style_text_color(id(pihole_live_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+            }
+          }
+
+          if (disabled) {
+            set_badge(id(pihole_status_badge), "DISABLED",
+                      lv_color_make(0xD1, 0xD5, 0xDB),
+                      lv_color_make(0x1F, 0x29, 0x37),
+                      lv_color_make(0x6B, 0x72, 0x80));
+            set_dash();
+            set_text(id(pihole_domains_line), "Pi-hole polling disabled");
+            set_text(id(pihole_detail_line), "Enable Pi-hole in Host Bridge");
+            id(pihole_dirty) = false;
+            return;
+          }
+
+          if (!have) {
+            set_badge(id(pihole_status_badge), "WAITING",
+                      lv_color_make(0xBF, 0xE9, 0xFF),
+                      lv_color_make(0x0B, 0x1E, 0x4A),
+                      lv_color_make(0x60, 0xA5, 0xFA));
+            set_dash();
+            set_text(id(pihole_domains_line), "Waiting for Pi-hole data");
+            set_text(id(pihole_detail_line), "Waiting for Host Bridge");
+            id(pihole_dirty) = false;
+            return;
+          }
+
+          if (!api_ok) {
+            set_badge(id(pihole_status_badge), "ERROR",
+                      lv_color_make(0xFF, 0xD5, 0xD5),
+                      lv_color_make(0x4A, 0x27, 0x10),
+                      lv_color_make(0xFD, 0xBA, 0x74));
+            set_dash();
+            set_text(id(pihole_domains_line), "Pi-hole API unavailable");
+            set_text(id(pihole_detail_line), "Check Pi-hole URL or app password");
+            id(pihole_dirty) = false;
+            return;
+          }
+
+          lv_color_t badge_fg;
+          lv_color_t badge_bg;
+          lv_color_t badge_border;
+          const char *badge_txt;
+          if (stale) {
+            badge_txt = "STALE";
+            badge_fg = lv_color_make(0xFF, 0xF1, 0xBC);
+            badge_bg = lv_color_make(0x4A, 0x27, 0x10);
+            badge_border = lv_color_make(0xFD, 0xBA, 0x74);
+          } else if (blocking_state == 0) {
+            badge_txt = "OFF";
+            badge_fg = lv_color_make(0xFF, 0xF1, 0xBC);
+            badge_bg = lv_color_make(0x4A, 0x27, 0x10);
+            badge_border = lv_color_make(0xFD, 0xBA, 0x74);
+          } else {
+            badge_txt = "ON";
+            badge_fg = lv_color_make(0xDC, 0xF7, 0xE8);
+            badge_bg = lv_color_make(0x0F, 0x3A, 0x26);
+            badge_border = lv_color_make(0x86, 0xEF, 0xAC);
+          }
+          set_badge(id(pihole_status_badge), badge_txt, badge_fg, badge_bg, badge_border);
+
+          char buf[64];
+          snprintf(buf, sizeof(buf), "%lu", queries);
+          set_text(id(pihole_queries_value), buf);
+          snprintf(buf, sizeof(buf), "%lu", blocked);
+          set_text(id(pihole_blocked_value), buf);
+          snprintf(buf, sizeof(buf), "%.1f%%", pct_blocked);
+          set_text(id(pihole_pct_value), buf);
+          snprintf(buf, sizeof(buf), "%lu", clients);
+          set_text(id(pihole_clients_value), buf);
+          snprintf(buf, sizeof(buf), "Domains %lu | Forwarded %lu", domains, forwarded);
+          set_text(id(pihole_domains_line), buf);
+          if (stale) snprintf(buf, sizeof(buf), "Last update %lus | %s", age_s, version.c_str());
+          else snprintf(buf, sizeof(buf), "Blocking %s | %s", blocking_state == 0 ? "disabled" : "enabled", version.c_str());
+          set_text(id(pihole_detail_line), buf);
+          id(pihole_dirty) = false;
+
+  - id: sync_pihole_control_page
+    then:
+      - lambda: |-
+          const bool ctrl1_active = id(PIHOLE_CTRL_1) != nullptr && id(PIHOLE_CTRL_1)->obj != nullptr && lv_scr_act() == id(PIHOLE_CTRL_1)->obj;
+          const bool ctrl2_active = id(PIHOLE_CTRL_2) != nullptr && id(PIHOLE_CTRL_2)->obj != nullptr && lv_scr_act() == id(PIHOLE_CTRL_2)->obj;
+          if (!ctrl1_active && !ctrl2_active) return;
+
+          if (id(pihole_ctrl_hint_label) != nullptr) {
+            if (id(hints_dismissed)) lv_obj_add_flag(id(pihole_ctrl_hint_label), LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_clear_flag(id(pihole_ctrl_hint_label), LV_OBJ_FLAG_HIDDEN);
+          }
+          if (id(pihole_ctrl_2_hint_label) != nullptr) {
+            if (id(hints_dismissed)) lv_obj_add_flag(id(pihole_ctrl_2_hint_label), LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_clear_flag(id(pihole_ctrl_2_hint_label), LV_OBJ_FLAG_HIDDEN);
+          }
+
+          const uint32_t now = millis();
+          const bool have = id(pihole_has_data);
+          const uint32_t last_ms = id(pihole_last_ms);
+          const bool stale = have && last_ms != 0U && (uint32_t)(now - last_ms) > 45000U;
+          const bool disabled = !id(pihole_metrics_enabled);
+          const bool api_ok = id(pihole_api_ok);
+          const int blocking_state = id(pihole_blocking_state);
+          const bool feedback_recent = id(pihole_ctrl_last_ms) != 0U && (uint32_t)(now - id(pihole_ctrl_last_ms)) <= 15000U;
+          const std::string action = id(pihole_ctrl_action);
+          std::string feedback = id(pihole_ctrl_message);
+          if (feedback == "--") feedback.clear();
+          if (feedback.empty() && feedback_recent) {
+            if (action == "block_on") feedback = id(pihole_ctrl_ok) ? "Blocking enabled" : "Failed to enable blocking";
+            else if (action == "block_off") feedback = id(pihole_ctrl_ok) ? "Blocking disabled" : "Failed to disable blocking";
+            else if (action == "restart_dns") feedback = id(pihole_ctrl_ok) ? "DNS restart requested" : "Failed to restart DNS";
+          }
+
+          auto set_badge = [&](lv_obj_t *obj, const char *txt, lv_color_t fg, lv_color_t bg, lv_color_t border) {
+            if (obj == nullptr) return;
+            lv_label_set_text(obj, txt);
+            lv_obj_set_style_text_color(obj, fg, 0);
+            lv_obj_set_style_bg_color(obj, bg, 0);
+            lv_obj_set_style_bg_opa(obj, LV_OPA_90, 0);
+            lv_obj_set_style_border_width(obj, 1, 0);
+            lv_obj_set_style_border_color(obj, border, 0);
+            lv_obj_set_style_border_opa(obj, LV_OPA_70, 0);
+            lv_obj_set_style_radius(obj, 8, 0);
+            lv_obj_set_style_pad_left(obj, 6, 0);
+            lv_obj_set_style_pad_right(obj, 6, 0);
+            lv_obj_set_style_pad_top(obj, 2, 0);
+            lv_obj_set_style_pad_bottom(obj, 2, 0);
+          };
+
+          auto set_live = [&](lv_obj_t *obj) {
+            if (obj == nullptr) return;
+            if (disabled) {
+              lv_label_set_text(obj, "DISABLED");
+              lv_obj_set_style_text_color(obj, lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else if (!have) {
+              lv_label_set_text(obj, "LOADING");
+              lv_obj_set_style_text_color(obj, lv_color_make(0xFC, 0xD3, 0x4D), 0);
+            } else if (stale) {
+              lv_label_set_text(obj, "STALE");
+              lv_obj_set_style_text_color(obj, lv_color_make(0xFD, 0xBA, 0x74), 0);
+            } else {
+              lv_label_set_text(obj, "LIVE");
+              lv_obj_set_style_text_color(obj, lv_color_make(0x86, 0xEF, 0xAC), 0);
+            }
+          };
+
+          auto set_text = [&](lv_obj_t *obj, const std::string &text, lv_color_t color) {
+            if (obj == nullptr) return;
+            lv_label_set_text(obj, text.c_str());
+            lv_obj_set_style_text_color(obj, color, 0);
+          };
+
+          set_live(id(pihole_ctrl_1_live_label));
+          set_live(id(pihole_ctrl_2_live_label));
+
+          auto style_action_btn = [&](lv_obj_t *btn) {
+            if (btn == nullptr) return;
+            lv_obj_set_style_radius(btn, 18, 0);
+            lv_obj_set_style_bg_grad_dir(btn, LV_GRAD_DIR_VER, 0);
+            lv_obj_set_style_bg_color(btn, lv_color_make(0x10, 0x2D, 0x6C), 0);
+            lv_obj_set_style_bg_grad_color(btn, lv_color_make(0x0A, 0x1F, 0x4E), 0);
+            lv_obj_set_style_bg_opa(btn, LV_OPA_80, 0);
+            lv_obj_set_style_border_width(btn, 1, 0);
+            lv_obj_set_style_border_color(btn, lv_color_make(0x6B, 0x9D, 0xF2), 0);
+            lv_obj_set_style_border_opa(btn, LV_OPA_70, 0);
+            lv_obj_set_style_outline_width(btn, 1, 0);
+            lv_obj_set_style_outline_color(btn, lv_color_make(0xC7, 0xDF, 0xFF), 0);
+            lv_obj_set_style_outline_opa(btn, LV_OPA_20, 0);
+            lv_obj_set_style_shadow_width(btn, 16, 0);
+            lv_obj_set_style_shadow_ofs_y(btn, 6, 0);
+            lv_obj_set_style_shadow_color(btn, lv_color_make(0x00, 0x00, 0x00), 0);
+            lv_obj_set_style_shadow_opa(btn, LV_OPA_40, 0);
+          };
+          style_action_btn(id(pihole_enable_btn));
+          style_action_btn(id(pihole_disable_btn));
+          style_action_btn(id(pihole_restart_dns_btn));
+
+          if (disabled) {
+            set_badge(id(pihole_ctrl_status_badge), "DISABLED", lv_color_make(0xD1, 0xD5, 0xDB), lv_color_make(0x1F, 0x29, 0x37), lv_color_make(0x6B, 0x72, 0x80));
+            set_badge(id(pihole_ctrl_2_status_badge), "DISABLED", lv_color_make(0xD1, 0xD5, 0xDB), lv_color_make(0x1F, 0x29, 0x37), lv_color_make(0x6B, 0x72, 0x80));
+            set_text(id(pihole_ctrl_state_line), "Pi-hole polling disabled", lv_color_make(0x9C, 0xA3, 0xAF));
+            set_text(id(pihole_ctrl_detail_line), "Enable Pi-hole in Host Bridge", lv_color_make(0x6B, 0x72, 0x80));
+            set_text(id(pihole_ctrl_2_state_line), "Restart Pi-hole DNS", lv_color_make(0x9C, 0xA3, 0xAF));
+            set_text(id(pihole_ctrl_2_detail_line), "Enable Pi-hole in Host Bridge", lv_color_make(0x6B, 0x72, 0x80));
+            id(pihole_ctrl_dirty) = false;
+            return;
+          }
+
+          if (!have) {
+            set_badge(id(pihole_ctrl_status_badge), "WAITING", lv_color_make(0xBF, 0xE9, 0xFF), lv_color_make(0x0B, 0x1E, 0x4A), lv_color_make(0x60, 0xA5, 0xFA));
+            set_badge(id(pihole_ctrl_2_status_badge), "WAITING", lv_color_make(0xBF, 0xE9, 0xFF), lv_color_make(0x0B, 0x1E, 0x4A), lv_color_make(0x60, 0xA5, 0xFA));
+            set_text(id(pihole_ctrl_state_line), "Waiting for Pi-hole data", lv_color_make(0xE0, 0xF2, 0xFE));
+            set_text(id(pihole_ctrl_detail_line), "Waiting for Host Bridge", lv_color_make(0xBF, 0xE9, 0xFF));
+            set_text(id(pihole_ctrl_2_state_line), "Restart Pi-hole DNS", lv_color_make(0xE0, 0xF2, 0xFE));
+            set_text(id(pihole_ctrl_2_detail_line), "Waiting for Host Bridge", lv_color_make(0xBF, 0xE9, 0xFF));
+            id(pihole_ctrl_dirty) = false;
+            return;
+          }
+
+          if (!api_ok) {
+            set_badge(id(pihole_ctrl_status_badge), "ERROR", lv_color_make(0xFF, 0xD5, 0xD5), lv_color_make(0x4A, 0x27, 0x10), lv_color_make(0xFD, 0xBA, 0x74));
+            set_badge(id(pihole_ctrl_2_status_badge), "ERROR", lv_color_make(0xFF, 0xD5, 0xD5), lv_color_make(0x4A, 0x27, 0x10), lv_color_make(0xFD, 0xBA, 0x74));
+            set_text(id(pihole_ctrl_state_line), "Pi-hole API unavailable", lv_color_make(0xF8, 0xD5, 0xD5));
+            set_text(id(pihole_ctrl_detail_line), "Check Pi-hole URL or app password", lv_color_make(0xFD, 0xBA, 0x74));
+            set_text(id(pihole_ctrl_2_state_line), "Restart Pi-hole DNS", lv_color_make(0xE0, 0xF2, 0xFE));
+            set_text(id(pihole_ctrl_2_detail_line), "Check Pi-hole URL or app password", lv_color_make(0xFD, 0xBA, 0x74));
+            id(pihole_ctrl_dirty) = false;
+            return;
+          }
+
+          if (stale) {
+            set_badge(id(pihole_ctrl_status_badge), "STALE", lv_color_make(0xFF, 0xF1, 0xBC), lv_color_make(0x4A, 0x27, 0x10), lv_color_make(0xFD, 0xBA, 0x74));
+            set_badge(id(pihole_ctrl_2_status_badge), "STALE", lv_color_make(0xFF, 0xF1, 0xBC), lv_color_make(0x4A, 0x27, 0x10), lv_color_make(0xFD, 0xBA, 0x74));
+          } else if (blocking_state == 0) {
+            set_badge(id(pihole_ctrl_status_badge), "OFF", lv_color_make(0xFF, 0xF1, 0xBC), lv_color_make(0x4A, 0x27, 0x10), lv_color_make(0xFD, 0xBA, 0x74));
+            set_badge(id(pihole_ctrl_2_status_badge), "READY", lv_color_make(0xBF, 0xE9, 0xFF), lv_color_make(0x0B, 0x1E, 0x4A), lv_color_make(0x60, 0xA5, 0xFA));
+          } else {
+            set_badge(id(pihole_ctrl_status_badge), "ON", lv_color_make(0xDC, 0xF7, 0xE8), lv_color_make(0x0F, 0x3A, 0x26), lv_color_make(0x86, 0xEF, 0xAC));
+            set_badge(id(pihole_ctrl_2_status_badge), "READY", lv_color_make(0xBF, 0xE9, 0xFF), lv_color_make(0x0B, 0x1E, 0x4A), lv_color_make(0x60, 0xA5, 0xFA));
+          }
+
+          set_text(id(pihole_ctrl_state_line),
+                   blocking_state == 0 ? std::string("Blocking disabled") : std::string("Blocking enabled"),
+                   lv_color_make(0xE0, 0xF2, 0xFE));
+
+          const bool blocking_feedback = feedback_recent && (action == "block_on" || action == "block_off");
+          const bool restart_feedback = feedback_recent && action == "restart_dns";
+          set_text(id(pihole_ctrl_detail_line),
+                   blocking_feedback ? feedback : std::string(""),
+                   blocking_feedback ? (id(pihole_ctrl_ok) ? lv_color_make(0x86, 0xEF, 0xAC) : lv_color_make(0xFD, 0xBA, 0x74)) : lv_color_make(0xBF, 0xE9, 0xFF));
+          set_text(id(pihole_ctrl_2_state_line), "Restart DNS", lv_color_make(0xE0, 0xF2, 0xFE));
+          set_text(id(pihole_ctrl_2_detail_line),
+                   restart_feedback ? feedback : std::string(""),
+                   restart_feedback ? (id(pihole_ctrl_ok) ? lv_color_make(0x86, 0xEF, 0xAC) : lv_color_make(0xFD, 0xBA, 0x74)) : lv_color_make(0xBF, 0xE9, 0xFF));
+          id(pihole_ctrl_dirty) = false;

@@ -1,0 +1,915 @@
+online_image:
+  - id: plex_art_image
+    url: "http://127.0.0.1/placeholder"
+    format: jpeg
+    type: RGB565
+    update_interval: never
+    on_download_finished:
+      - lambda: |-
+          id(plex_art_request_inflight) = false;
+          id(plex_art_retry_after_ms) = 0U;
+          id(plex_art_loaded_version) = id(plex_art_version_last);
+      - lvgl.image.update:
+          id: plex_art_widget
+          src: plex_art_image
+      - lambda: |-
+          if (id(plex_art_widget) != nullptr) lv_obj_clear_flag(id(plex_art_widget), LV_OBJ_FLAG_HIDDEN);
+          if (id(plex_art_placeholder) != nullptr) lv_obj_add_flag(id(plex_art_placeholder), LV_OBJ_FLAG_HIDDEN);
+    on_error:
+      - lambda: |-
+          id(plex_art_request_inflight) = false;
+          id(plex_art_retry_after_ms) = millis() + 10000U;
+
+  - id: jellyfin_art_image
+    url: "http://127.0.0.1/placeholder"
+    format: jpeg
+    type: RGB565
+    update_interval: never
+    on_download_finished:
+      - lambda: |-
+          id(jellyfin_art_request_inflight) = false;
+          id(jellyfin_art_retry_after_ms) = 0U;
+          id(jellyfin_art_loaded_version) = id(jellyfin_art_version_last);
+      - lvgl.image.update:
+          id: jellyfin_art_widget
+          src: jellyfin_art_image
+      - lambda: |-
+          if (id(jellyfin_art_widget) != nullptr) lv_obj_clear_flag(id(jellyfin_art_widget), LV_OBJ_FLAG_HIDDEN);
+          if (id(jellyfin_art_placeholder) != nullptr) lv_obj_add_flag(id(jellyfin_art_placeholder), LV_OBJ_FLAG_HIDDEN);
+    on_error:
+      - lambda: |-
+          id(jellyfin_art_request_inflight) = false;
+          id(jellyfin_art_retry_after_ms) = millis() + 10000U;
+globals:
+  - id: ss_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: ss_active
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: ss_need_clear
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: boot_hidden
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: esp_boot_announce_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: esp_boot_announce_attempts_left
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  - id: esp_boot_announce_id
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: esp_boot_reset_reason
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+  - id: sleep_wake_tap_count
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  - id: sleep_wake_first_tap_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: ss_last_interaction_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: display_sleeping
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: hb1_proto_seen
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: hb1_last_seq
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: hb1_last_rx_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: hb1_media_base
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+  - id: hb1_media_base_seen
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: hb1_current_view
+    type: std::string
+    restore_value: no
+    initial_value: '"HOME"'
+
+  - id: hb1_host_session_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+  - id: hb1_view_last_sent
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+  - id: hb1_view_last_sent_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: hb1_view_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: esp_wifi_connected
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: ss_particles_buf
+    type: std::array<uint32_t, 10000>
+    restore_value: no
+
+  - id: net_rx_hist
+    type: std::array<uint32_t, 48>
+    restore_value: no
+
+  - id: net_tx_hist
+    type: std::array<uint32_t, 48>
+    restore_value: no
+
+  - id: net_last_rx
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: net_last_tx
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: net_hist_init
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: net_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: net_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: net_rx_kbps_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: net_tx_kbps_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: net_scale_kbps
+    type: uint32_t
+    restore_value: no
+    initial_value: '8000'
+
+  - id: net_scale_last_adjust_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: docker_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: docker_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: docker_metrics_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: docker_prev_payload
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_scroll_reset_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: docker_switch_sync
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: docker_modal_running
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: vms_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: vms_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: vms_metrics_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: vms_prev_payload
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: vms_scroll_reset_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: vms_modal_state_key
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: sab_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: sab_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: sab_metrics_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: sab_status_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: sab_queue_compact_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: sab_history_compact_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: sab_speed_mb_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+  - id: sab_queue_count_last
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: sab_history_count_last
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: sab_warn_count_last
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: plex_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: plex_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: plex_metrics_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: plex_count_last
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: plex_state_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: plex_title_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: plex_subtitle_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: plex_time_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: plex_progress_last
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: plex_art_version_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: plex_art_loaded_version
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: plex_art_request_inflight
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: plex_art_retry_after_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: jellyfin_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: jellyfin_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: jellyfin_metrics_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: jellyfin_count_last
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: jellyfin_state_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: jellyfin_title_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: jellyfin_subtitle_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: jellyfin_time_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: jellyfin_progress_last
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: jellyfin_art_version_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: jellyfin_art_loaded_version
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: jellyfin_art_request_inflight
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: jellyfin_art_retry_after_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: pihole_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: pihole_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: pihole_metrics_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: pihole_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: pihole_api_ok
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: pihole_blocking_state
+    type: int
+    restore_value: no
+    initial_value: '-1'
+  - id: pihole_queries_today_last
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: pihole_blocked_today_last
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: pihole_percent_blocked_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+  - id: pihole_unique_clients_last
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: pihole_domains_last
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: pihole_cached_last
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: pihole_forwarded_last
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: pihole_version_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: pihole_ctrl_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: pihole_ctrl_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: pihole_ctrl_ok
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: pihole_ctrl_action
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: pihole_ctrl_message
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_0_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_1_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_2_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_3_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_4_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_5_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_6_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_7_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_8_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_9_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: uptime_seconds_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: docker_containers_total_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: docker_containers_running_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: docker_containers_down_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: docker_summary_last_parsed_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_name_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+  - id: host_name_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: hints_dismissed
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: gesture_capture_active
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: ui_press_style_applied
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: ui_last_page_idx
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_power_state
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  - id: pihole_ctrl_hold_target
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  - id: pihole_ctrl_hold_start_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_serial_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_serial_seen
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: host_offline_dismissed
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: host_offline_dismiss_until_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_offline_grace_until_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_power_hold_target
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_power_hold_start_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: sys_cpu_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: sys_mem_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: cpu_temp_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: disk_temp_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: uptime_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: net_rx_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: net_tx_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: sys_hist_init
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: sys_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: sys_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: sys_cpu_pct_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: sys_mem_pct_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: sys_cpu_hist
+    type: std::array<uint16_t, 48>
+    restore_value: no
+
+  - id: sys_mem_hist
+    type: std::array<uint16_t, 48>
+    restore_value: no
+
+  - id: temp_hist_init
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: temp_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: temp_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: cpu_temp_metric_available
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: cpu_temp_c_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: cpu_temp_hist
+    type: std::array<uint16_t, 48>
+    restore_value: no
+
+  - id: disk_temp_hist_init
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_temp_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_temp_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_temp_metric_available
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: disk_temp_c_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: disk_temp_hist
+    type: std::array<uint16_t, 48>
+    restore_value: no
+
+  - id: disk_usage_hist_init
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_usage_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_usage_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_usage_pct_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: disk_usage_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: disk_usage_hist
+    type: std::array<uint16_t, 48>
+    restore_value: no
+
+  - id: gpu_hist_init
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: gpu_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: gpu_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: gpu_metric_available
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: gpu_util_pct_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: gpu_temp_c_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: gpu_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: gpu_metrics_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: gpu_util_hist
+    type: std::array<uint16_t, 48>
+    restore_value: no
+
+  - id: gpu_temp_hist
+    type: std::array<uint16_t, 48>
+    restore_value: no
+
+  - id: uptime_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: uptime_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: home_bg_drawn
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: home_2_bg_drawn
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+text_sensor:
+  - platform: wifi_info
+    ssid:
+      id: esp_wifi_ssid
+      internal: true
+      on_value:
+        then:
+          - if:
+              condition:
+                lambda: |-
+                  return id(esp_wifi_connected);
+              then:
+                - script.execute: notify_host_wifi_status
+    ip_address:
+      id: esp_wifi_ip_address
+      internal: true
+      on_value:
+        then:
+          - if:
+              condition:
+                lambda: |-
+                  return id(esp_wifi_connected);
+              then:
+                - script.execute: notify_host_wifi_status
+
+  - platform: template
+    id: gl_host_name
+    name: "Host Name"
+    internal: true
+    update_interval: never
+    on_value:
+      then:
+        - lambda: |-
+            id(host_name_last) = std::string(x.c_str());
+            id(host_name_last_ms) = millis();
+        - script.execute: sync_host_name_page
+
+  - platform: template
+    id: docker_containers_compact
+    name: "Host Docker Containers Compact"
+    internal: true
+    on_value:
+      then:
+        - lambda: |-
+            id(docker_last_ms) = millis();
+            id(docker_dirty) = true;
+
+  - platform: template
+    id: vms_guests_compact
+    name: "Host Virtual Machines Compact"
+    internal: true
+    on_value:
+      then:
+        - lambda: |-
+            id(vms_last_ms) = millis();
+            id(vms_dirty) = true;

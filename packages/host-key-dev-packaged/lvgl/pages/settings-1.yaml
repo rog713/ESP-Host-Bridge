@@ -1,0 +1,157 @@
+id: Settings_1
+bg_color: 0x001F67
+scrollable: false
+on_load:
+  then:
+    - lambda: |-
+        id(ui_last_page_idx) = ${PAGE_SETTINGS_1};
+        if (id(settings_1_header) != nullptr) {
+          lv_obj_set_style_bg_grad_dir(id(settings_1_header), LV_GRAD_DIR_HOR, 0);
+          lv_obj_set_style_bg_color(id(settings_1_header), lv_color_make(0x00, 0x15, 0x44), 0);
+          lv_obj_set_style_bg_grad_color(id(settings_1_header), lv_color_make(0x00, 0x0B, 0x26), 0);
+          lv_obj_set_style_border_width(id(settings_1_header), 1, 0);
+          lv_obj_set_style_border_side(id(settings_1_header), LV_BORDER_SIDE_BOTTOM, 0);
+          lv_obj_set_style_border_color(id(settings_1_header), lv_color_make(0x2D, 0x58, 0xBC), 0);
+          lv_obj_set_style_border_opa(id(settings_1_header), LV_OPA_60, 0);
+        }
+        if (id(screen_brightness_sub1_slider) != nullptr) {
+          int v = (int)id(screen_brightness).state;
+          if (v < 0) v = 0;
+          if (v > 255) v = 255;
+          lv_slider_set_value(id(screen_brightness_sub1_slider), v, LV_ANIM_OFF);
+        }
+on_swipe_up:
+  then:
+    - if:
+        condition:
+          lambda: 'return !id(gesture_capture_active);'
+        then:
+          - lvgl.page.show: HOME
+on_swipe_left:
+  then:
+    - if:
+        condition:
+          lambda: 'return !id(gesture_capture_active);'
+        then:
+          - lvgl.page.show: Settings_2
+on_swipe_right:
+  then:
+    - if:
+        condition:
+          lambda: 'return !id(gesture_capture_active);'
+        then:
+          - lvgl.page.show: Settings_2
+widgets:
+  - obj:
+      x: 0
+      y: 0
+      width: ${UI_W}
+      height: ${UI_H}
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      scrollbar_mode: "OFF"
+      scrollable: false
+      clickable: false
+      widgets:
+        - obj:
+            id: settings_1_header
+            x: 0
+            y: 0
+            width: 100%
+            height: 60
+            bg_color: 0x001544
+            bg_opa: COVER
+            border_width: 0
+            pad_all: 0
+            clickable: true
+            on_long_press:
+              - lvgl.page.show: HOME
+            widgets:
+              - label:
+                  align: CENTER
+                  text_color: 0xffffff
+                  text_font: arimo_25
+                  bg_opa: TRANSP
+                  text: "Settings"
+              - obj:
+                  align: RIGHT_MID
+                  x: -16
+                  width: 22
+                  height: 10
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - obj:
+                        x: 0
+                        y: 1
+                        width: 8
+                        height: 8
+                        radius: 4
+                        bg_color: 0xBFE9FF
+                        bg_opa: COVER
+                        border_width: 1
+                        border_color: 0xE0F2FE
+                        border_opa: "60%"
+                    - obj:
+                        x: 14
+                        y: 2
+                        width: 6
+                        height: 6
+                        radius: 3
+                        bg_color: 0x7FC4FF
+                        bg_opa: "40%"
+                        border_width: 0
+        - obj:
+            align: CENTER
+            x: 0
+            y: 0
+            width: ${INFO_FRAME_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - label:
+                  id: settings_1_hint_label
+                  align: TOP_MID
+                  y: 70
+                  text_color: 0x9CA3AF
+                  text_font: arimo_16
+                  bg_opa: TRANSP
+                  text: "Swipe left/right"
+              - label:
+                  align: TOP_MID
+                  y: 124
+                  text_color: 0xffffff
+                  text_font: arimo
+                  bg_opa: TRANSP
+                  text: "Screen Brightness"
+              - slider:
+                  id: screen_brightness_sub1_slider
+                  align: TOP_MID
+                  y: 162
+                  width: 236
+                  height: 10
+                  min_value: 0
+                  max_value: 255
+                  value: 255
+                  on_press:
+                    - lambda: |-
+                        id(gesture_capture_active) = true;
+                  on_release:
+                    - lambda: |-
+                        id(gesture_capture_active) = false;
+                  on_value:
+                    - lambda: |-
+                        const int v = lv_slider_get_value(id(screen_brightness_sub1_slider));
+                        auto call = id(screen_brightness).make_call();
+                        call.set_value((float)v);
+                        call.perform();

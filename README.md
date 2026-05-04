@@ -1,100 +1,173 @@
-# ESP Host Bridge
+# Host Bridge
 
-ESP Host Bridge is a local Web UI and USB CDC agent for ESP display devices.
+Host Bridge is a local Web UI and USB CDC agent for ESPHome display devices.
 
-It runs on the host, reads local metrics, and sends compact updates to the ESP over serial.
+It runs on your Mac or Linux host, reads local metrics and optional service integrations, then sends compact live updates to a connected ESP display over USB serial.
 
-## What it does
+![Host Bridge Web UI](images/webui-dashboard.png)
 
-- local Web UI on port `8654`
-- managed agent process
-- USB CDC transport to the ESP device
-- local host metrics such as CPU, memory, network, disk, and temperature
-- optional Docker and VM polling
-- optional direct Web UI password protection
+## Current Release Scope
 
-## Web UI
+This first public release focuses on:
 
-![ESP Host Bridge Web UI](images/webui-dashboard.png)
+- macOS standalone install
+- Ubuntu standalone install
+- one host-aware ESPHome YAML: `host-key.yaml`
 
-## Also Available
+Home Assistant add-on, Unraid plugin, and ZimaOS installer support are planned for a later public release.
 
-If you want the Home Assistant add-on instead of the standalone Linux install, use the packaging target in:
+## Features
 
-- `homeassistant_addon/`
+### Host-Aware Display
+
+The ESPHome display config is now host-aware. A single public YAML can adapt its display mode from the Host Bridge data it receives.
+
+Supported display modes in the current firmware:
+
+- Standalone
+- Home Assistant
+- Unraid
+- ZimaOS
+
+Only the standalone Mac/Ubuntu Host Bridge installers are included in this first public release.
+
+The display UI includes dynamic page dots. The page indicator updates to match the pages available for the current host mode and data source, so navigation stays aligned as features such as media, Pi-hole, workloads, and charts become available.
+
+### Live Host Metrics
+
+Host Bridge can send:
+
+- CPU usage
+- memory usage
+- uptime
+- network RX/TX throughput
+- disk usage
+- disk temperature where available
+- CPU temperature where available
+- GPU temperature/utilization where available
+- fan sensor data where available
+
+The display includes dynamic chart views for temperature and host activity telemetry, including CPU, disk, GPU, and network-focused views where data is available.
+
+![Network telemetry on the ESP display](images/host-bridge-photo-1.jpg)
+
+### Media Integrations
+
+Optional media polling supports:
+
+- Plex
+- Jellyfin
+
+The ESP display can show playback state, titles, progress, and artwork when the integration is configured and the host can serve the artwork to the display.
+
+![Plex now playing on the ESP display](images/host-bridge-photo-2.jpg)
+
+### Pi-hole Integration
+
+Optional Pi-hole support includes:
+
+- blocking status
+- query/client/domain summary data
+- enable blocking
+- disable blocking
+- restart DNS
+
+Control actions are exposed through Host Bridge and can be triggered from the display UI when configured.
+
+![Pi-hole status on the ESP display](images/host-bridge-photo-3.jpg)
+
+### Workloads
+
+Host Bridge can show Docker container and VM status where the host exposes those APIs/tools.
+
+Docker and VM support are optional. If a host does not expose a data source, the UI stays available and those sections simply remain unavailable or empty.
+
+### Speed Profiles
+
+The Web UI includes speed profiles for polling cadence:
+
+- Standard
+- Sport
+- Ludicrous
+- Manual
+
+Standard, Sport, and Ludicrous apply preset polling intervals. Manual allows custom interval tuning.
+
+### ESPHome Sensors And Web Portal
+
+The ESPHome device exposes useful entities to Home Assistant, including:
+
+- display config version
+- host link state
+- host mode
+- detected host name
+- wake target
+- Wi-Fi signal
+- host RX age
+- screen brightness
+- screensaver timeout
+- display sleep timeout
+- host CPU, memory, uptime, disk, GPU, network, Docker, and VM summary sensors where available
+
+The screensaver and display sleep timers can be adjusted from Home Assistant or from the ESP device web portal.
+
+The ESP also serves its own local web server. The portal exposes device settings, diagnostics, and Host Bridge controls such as requesting a host refresh or waking the host when a wake target is configured.
+
+The Wake Host button uses Wake-on-LAN. It is shown when a wake target MAC address is configured, and it sends a magic packet to that target from the Host Bridge machine.
 
 ## Requirements
 
-- Linux or macOS
-- Python 3.9+
-- a connected ESP device over USB serial
+Host Bridge:
 
-## Install
+- macOS or Ubuntu/Linux
+- Python 3.9+ with `venv` support
+- a USB serial connection to the ESP display
 
-Clone the repository and install it from the project root:
+On macOS, use a full Python install from python.org or Homebrew. The system-provided Python on a fresh Mac may not include `venv`, which is required for the installer.
 
-```bash
-git clone https://github.com/rog713/ESP-Host-Bridge.git
-cd ESP-Host-Bridge
-python3 -m pip install .
+ESPHome display:
+
+- Waveshare ESP32-S3 Touch AMOLED 1.64 display module
+- ESPHome `2026.2.0` for the tested release path
+- local `secrets.yaml` based on `secrets.example.yaml`
+
+## ESPHome Version
+
+This release is tested with ESPHome `2026.2.0`.
+
+Newer ESPHome versions may require LVGL/display updates. Recent ESPHome builds changed display rotation handling and LVGL lambda behavior, and may cause compile errors or display artifacts until the YAML is updated.
+
+For this release, use the tested ESPHome version when flashing `host-key.yaml`.
+
+## ESPHome YAML
+
+The public display YAML is:
+
+```text
+host-key.yaml
 ```
 
-For Ubuntu bootstrap install:
+The release also includes:
+
+- `assets/`
+- `fonts/`
+- `includes/`
+- `packages/`
+- `secrets.example.yaml`
+
+Create your own `secrets.yaml` from `secrets.example.yaml` before compiling or flashing.
+
+## Ubuntu Install
+
+Install from the public repository:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/install-ubuntu.sh | sudo bash
 ```
 
-Rerunning the installer on Ubuntu upgrades the files in place and restarts the service if it is already running.
+Rerunning the installer upgrades the files in place and restarts the service if it is already running.
 
-To install into your home directory instead of `/opt/esp-host-bridge`:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/install-ubuntu.sh | \
-  sudo ESP_HOST_BRIDGE_INSTALL_DIR=/home/$USER/esp-host-bridge ESP_HOST_BRIDGE_USER=$USER bash
-```
-
-For macOS bootstrap install:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/install-mac.sh | bash
-```
-
-The macOS installer:
-
-- installs into `~/Applications/esp-host-bridge` by default
-- creates a virtual environment in that directory
-- stores config in `~/Library/Application Support/ESP Host Bridge/config.json`
-- installs a user LaunchAgent unless `ESP_HOST_BRIDGE_ENABLE_LAUNCH_AGENT=0`
-
-Optional Homebrew tools can be installed during bootstrap:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/install-mac.sh | \
-  ESP_HOST_BRIDGE_INSTALL_BREW_TOOLS=1 bash
-```
-
-## Run
-
-Start the Web UI:
-
-```bash
-esp-host-bridge webui
-```
-
-On macOS, use the wrapper entrypoint so the Web UI and agent pick up the macOS-specific overrides:
-
-```bash
-esp-host-bridge-mac webui
-```
-
-Open:
-
-- `http://127.0.0.1:8654`
-
-## Service Control
-
-For Ubuntu installs created by `install-ubuntu.sh`:
+Service control:
 
 ```bash
 sudo systemctl status esp-host-bridge.service
@@ -103,7 +176,41 @@ sudo systemctl stop esp-host-bridge.service
 sudo systemctl start esp-host-bridge.service
 ```
 
-For macOS installs created by `install-mac.sh`:
+The Ubuntu installer:
+
+- installs Host Bridge into `/opt/esp-host-bridge`
+- creates a Python virtual environment
+- stores config in `/opt/esp-host-bridge/data/config.json`
+- installs `esp-host-bridge.service`
+- grants serial access through the `dialout` group when available
+
+After group changes, the service user may need a restart or re-login before USB serial permissions are fully active.
+
+## macOS Install
+
+Install from the public repository:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/install-mac.sh | bash
+```
+
+The macOS installer:
+
+- installs into `~/Applications/esp-host-bridge`
+- creates a Python virtual environment
+- stores config in `~/Library/Application Support/ESP Host Bridge/config.json`
+- installs a user LaunchAgent unless `ESP_HOST_BRIDGE_ENABLE_LAUNCH_AGENT=0`
+
+The macOS config folder keeps the original `ESP Host Bridge` name for compatibility with existing installs.
+
+Optional Homebrew tools can be installed during bootstrap:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/install-mac.sh | \
+  ESP_HOST_BRIDGE_INSTALL_BREW_TOOLS=1 bash
+```
+
+LaunchAgent control:
 
 ```bash
 launchctl list | rg com.rog713.esp-host-bridge
@@ -111,22 +218,23 @@ launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.rog713.esp-host-bridge
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rog713.esp-host-bridge.plist
 ```
 
-Manual foreground run on macOS without the LaunchAgent:
+Manual foreground run without the LaunchAgent:
 
 ```bash
-~/Applications/esp-host-bridge/.venv/bin/esp-host-bridge-mac webui
+~/Applications/esp-host-bridge/.venv/bin/esp-host-bridge webui
 ```
 
-## Basic use
+## Basic Use
 
-1. Open the Web UI.
+1. Open `http://127.0.0.1:8654`.
 2. Select the serial port for the ESP device.
-3. Save and start the agent.
-4. Confirm metrics are updating.
+3. Configure integrations as needed.
+4. Save and start the agent.
+5. Confirm the display shows live host data.
 
-## ESPHome
+## Hardware And Enclosure
 
-Unifi AI-Key inspired enclosure for Mini-PCs.
+This project is designed around a compact ESP display companion for mini PCs and homelab hosts.
 
 ![Unifi AI-Key Inspired Enclosure for Mini-PCs](images/infinity-key-rpi5-enclosure.png)
 
@@ -136,36 +244,11 @@ Unifi AI-Key inspired enclosure for Mini-PCs.
 
 [MakerWorld model](https://makerworld.com/en/models/2575571-pi-key#profileId-2840040)
 
-More models for other devices will be added on MakerWorld soon.
-
-[Parts list for the enclosure build](docs/bom.md)
-
-Example ESPHome display YAMLs live in `Esphome/`.
-
-Currently included:
-
-- `Esphome/host-key.yaml`  
-  Reference firmware for the Waveshare ESP32-S3 Touch AMOLED 1.64 display module: `https://www.waveshare.com/esp32-s3-touch-amoled-1.64.htm?srsltid=AfmBOopppFyoRNGVg7sU9AVSuBIu3uMtdbn12-0CVSDJoOAEmXg8uDph`  
-  It is intended for standalone ESP Host Bridge installs, connects to the host over USB CDC, and renders the full local telemetry UI on the display.
-
-### Preview
-
-HOME
-
-![Preview Home](Esphome/images/preview-home.png)
-
-NETWORK
-
-![Preview Network](Esphome/images/preview-network.png)
-
-CPU TEMP
-
-![Preview CPU Temp](Esphome/images/preview-cpu-temp.png)
-
+More model variants are planned.
 
 ## Notes
 
-- The current UI and screensaver were reimplemented for this project rather than carried over from UniFi firmware. The design direction was informed by the original hardware/software aesthetic, but the ESPHome/LVGL implementation used here is specific to this project.
 - The configuration file is created automatically on first run.
 - The Web UI is the main way to manage settings.
-- If you enable direct Web UI protection and forget the password, remove or edit the generated `config.json` and start again.
+- If direct Web UI protection is enabled and the password is lost, remove or edit the generated `config.json` and start again.
+- The UI and ESPHome/LVGL display implementation are project-specific and are not UniFi firmware.

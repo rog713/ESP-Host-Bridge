@@ -12,7 +12,13 @@ from .base import (
     PreviewPageSpec,
     SummaryChipSpec,
 )
+from .activity import ACTIVITY_INTEGRATION
 from .host import HOST_INTEGRATION
+from .jellyfin import JELLYFIN_INTEGRATION
+from .pihole import PIHOLE_INTEGRATION
+from .plex import PLEX_INTEGRATION
+from .sabnzbd import SABNZBD_INTEGRATION
+from .unraid import UNRAID_INTEGRATION
 from .registry import (
     command_registry_snapshot,
     dispatch_integration_command,
@@ -41,6 +47,7 @@ from .registry import (
 
 __all__ = [
     "CleanerSet",
+    "ACTIVITY_INTEGRATION",
     "CommandContext",
     "CommandSpec",
     "ConfigFieldSpec",
@@ -49,9 +56,14 @@ __all__ = [
     "DashboardGroupSpec",
     "IntegrationSpec",
     "HOST_INTEGRATION",
+    "JELLYFIN_INTEGRATION",
+    "PIHOLE_INTEGRATION",
+    "PLEX_INTEGRATION",
     "PollContext",
     "PreviewCardSpec",
     "PreviewPageSpec",
+    "SABNZBD_INTEGRATION",
+    "UNRAID_INTEGRATION",
     "command_registry_snapshot",
     "dispatch_integration_command",
     "integration_dashboard_snapshot",

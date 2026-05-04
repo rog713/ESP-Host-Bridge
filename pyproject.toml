@@ -4,12 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "esp-host-bridge"
-version = "2026.03.31.3"
+version = "V2"
 description = "Local USB CDC bridge and web UI for ESPHome host telemetry"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = [
   "Flask>=3.0",
+  "Pillow>=11.0",
   "pyserial>=3.5",
   "psutil>=5.9",
   "PyYAML>=6.0",
@@ -17,7 +18,6 @@ dependencies = [
 
 [project.scripts]
 esp-host-bridge = "esp_host_bridge.cli:main"
-esp-host-bridge-mac = "esp_host_bridge.mac:main"
 
 [tool.setuptools]
 include-package-data = true

@@ -1,0 +1,1465 @@
+script:
+  - id: ensure_net_hist_init
+    then:
+      - lambda: |-
+          if (id(net_hist_init)) return;
+          for (int i = 0; i < 48; i++) {
+            id(net_rx_hist)[i] = 0;
+            id(net_tx_hist)[i] = 0;
+          }
+          id(net_last_rx) = 0;
+          id(net_last_tx) = 0;
+          id(net_hist_init) = true;
+
+  - id: redraw_net_graph
+    then:
+      - lambda: |-
+          if (id(info_net_graph) == nullptr) return;
+          if (id(Info_1) == nullptr || id(Info_1)->obj == nullptr) return;
+          // Only draw when the Network page is actually visible.
+          if (lv_scr_act() != id(Info_1)->obj) return;
+
+          const int W = (int) lv_obj_get_width(id(info_net_graph));
+          const int H = (int) lv_obj_get_height(id(info_net_graph));
+
+          lv_canvas_fill_bg(id(info_net_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+
+          const uint32_t now = millis();
+          const uint32_t rx_ms = id(net_rx_last_ms);
+          const uint32_t tx_ms = id(net_tx_last_ms);
+          const bool have_data = id(net_has_data) && rx_ms != 0U && tx_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t) std::max((uint32_t)(now - rx_ms), (uint32_t)(now - tx_ms)) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          const uint32_t buckets[] = {
+            2000U, 4000U, 8000U, 20000U, 40000U, 80000U,
+            200000U, 400000U, 800000U, 1000000U, 2000000U, 2500000U, 5000000U
+          };
+          auto next_bucket = [&](uint32_t v) -> uint32_t {
+            for (uint32_t b : buckets) {
+              if (v <= b) return b;
+            }
+            return buckets[(sizeof(buckets) / sizeof(buckets[0])) - 1];
+          };
+          auto format_scale = [&](uint32_t kbps) -> std::string {
+            char buf[24];
+            const float MBps = kbps / 8000.0f;
+            if (MBps >= 1000.0f) {
+              const float GBps = MBps / 1000.0f;
+              if (fabsf(GBps - roundf(GBps)) < 0.05f) snprintf(buf, sizeof(buf), "%.0f GB/s", roundf(GBps));
+              else snprintf(buf, sizeof(buf), "%.1f GB/s", GBps);
+            } else {
+              if (MBps >= 100.0f || fabsf(MBps - roundf(MBps)) < 0.05f) snprintf(buf, sizeof(buf), "%.0f MB/s", roundf(MBps));
+              else if (MBps >= 10.0f) snprintf(buf, sizeof(buf), "%.1f MB/s", MBps);
+              else snprintf(buf, sizeof(buf), "%.2f MB/s", MBps);
+            }
+            return std::string(buf);
+          };
+
+          uint32_t peak = 0U;
+          if (have_data) {
+            for (int i = 0; i < 48; i++) {
+              peak = std::max(peak, id(net_rx_hist)[i]);
+              peak = std::max(peak, id(net_tx_hist)[i]);
+            }
+            peak = std::max(peak, (uint32_t) (std::max(0.0f, id(net_rx_kbps_last)) + 0.5f));
+            peak = std::max(peak, (uint32_t) (std::max(0.0f, id(net_tx_kbps_last)) + 0.5f));
+          }
+          const uint32_t target_peak = peak == 0U ? 1U : peak;
+          const uint32_t target_maxv = next_bucket(target_peak);
+          uint32_t maxv = id(net_scale_kbps);
+          if (maxv < buckets[0] || maxv > buckets[(sizeof(buckets) / sizeof(buckets[0])) - 1]) {
+            maxv = buckets[2];
+          }
+          if (have_data) {
+            if (target_maxv > maxv) {
+              maxv = target_maxv;
+              id(net_scale_kbps) = maxv;
+              id(net_scale_last_adjust_ms) = now;
+            } else if (target_maxv < maxv) {
+              const bool shrink_ok =
+                  peak <= (uint32_t) ((float) maxv * 0.45f) &&
+                  (id(net_scale_last_adjust_ms) == 0U ||
+                   (uint32_t) (now - id(net_scale_last_adjust_ms)) > 30000U);
+              if (shrink_ok) {
+                maxv = target_maxv;
+                id(net_scale_kbps) = maxv;
+                id(net_scale_last_adjust_ms) = now;
+              }
+            }
+          }
+          if (id(info_net_scale_label) != nullptr) {
+            if (!have_data) {
+              lv_obj_add_flag(id(info_net_scale_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              const std::string scale_text = format_scale(maxv);
+              lv_label_set_text(id(info_net_scale_label), scale_text.c_str());
+              lv_obj_clear_flag(id(info_net_scale_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          // Unified status badge.
+          if (id(info_net_loading_label) != nullptr) {
+            if (offline) {
+              lv_label_set_text(id(info_net_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(info_net_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(info_net_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(info_net_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(info_net_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(info_net_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(info_net_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(info_net_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(info_net_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(info_net_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(info_net_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(info_net_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          // Values + subtle stale fade.
+          if (id(info_net_rx_value) != nullptr) {
+            lv_obj_set_style_text_color(id(info_net_rx_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xE0, 0xF2, 0xFE), 0);
+            if (have_data && !stale) {
+              const float kbps = id(net_rx_kbps_last);
+              const float MBps = kbps / 8000.0f;  // kbps (kilobits/s) -> MB/s (megabytes/s)
+              char buf[24];
+              if (MBps < 10.0f) snprintf(buf, sizeof(buf), "%.2f", MBps);
+              else if (MBps < 100.0f) snprintf(buf, sizeof(buf), "%.1f", MBps);
+              else snprintf(buf, sizeof(buf), "%.0f", MBps);
+              lv_label_set_text(id(info_net_rx_value), buf);
+            } else if (!have_data) {
+              lv_label_set_text(id(info_net_rx_value), "--");
+            }
+          }
+
+          if (id(info_net_tx_value) != nullptr) {
+            lv_obj_set_style_text_color(id(info_net_tx_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xF3, 0xE8, 0xFF), 0);
+            if (have_data && !stale) {
+              const float kbps = id(net_tx_kbps_last);
+              const float MBps = kbps / 8000.0f;
+              char buf[24];
+              if (MBps < 10.0f) snprintf(buf, sizeof(buf), "%.2f", MBps);
+              else if (MBps < 100.0f) snprintf(buf, sizeof(buf), "%.1f", MBps);
+              else snprintf(buf, sizeof(buf), "%.0f", MBps);
+              lv_label_set_text(id(info_net_tx_value), buf);
+            } else if (!have_data) {
+              lv_label_set_text(id(info_net_tx_value), "--");
+            }
+          }
+
+          // UNAS-style throughput chart: dual line + filled area under each line.
+          // Keep this cheap: 1px vertical fills + line segments (runs at 1Hz).
+          const int srcN = 48;
+          const int base_y = H - 1;
+
+          auto sample_to_y = [&](uint32_t v) -> int {
+            // Scale (kbps) to pixel height.
+            const int h = std::max(1, H - 2);
+            int y = base_y - (int)(((uint64_t)v * (uint64_t)h) / (uint64_t)maxv);
+            if (y < 0) y = 0;
+            if (y > base_y) y = base_y;
+            return y;
+          };
+
+          auto interp_at_x = [&](const std::array<uint32_t, 48> &arr, int x) -> uint32_t {
+            if (W <= 1) return arr[srcN - 1];
+            const int denom = W - 1;
+            const int n = x * (srcN - 1);
+            const int i0 = n / denom;
+            const int frac = n - i0 * denom;  // 0..denom-1
+            const int i1 = (i0 < (srcN - 1)) ? (i0 + 1) : i0;
+            const int64_t v0 = (int64_t)arr[i0];
+            const int64_t v1 = (int64_t)arr[i1];
+            int64_t v = v0 + ((v1 - v0) * (int64_t)frac) / (int64_t)denom;
+            if (v < 0) v = 0;
+            if (v > 0xFFFFFFFFLL) v = 0xFFFFFFFFLL;
+            return (uint32_t)v;
+          };
+
+          // Subtle grid (2 horizontal guides + baseline).
+          lv_draw_line_dsc_t grid;
+          lv_draw_line_dsc_init(&grid);
+          grid.width = 1;
+          grid.opa = LV_OPA_60;
+          grid.color = lv_color_make(0x00, 0x15, 0x44);  // darker than page bg
+          lv_point_t g1, g2;
+          lv_point_t pts2[2];
+          for (int k = 1; k <= 2; k++) {
+            const int y = (H * k) / 3;
+            g1.x = 0; g1.y = y;
+            g2.x = W - 1; g2.y = y;
+            pts2[0] = g1;
+            pts2[1] = g2;
+            lv_canvas_draw_line(id(info_net_graph), pts2, 2, &grid);
+          }
+          grid.opa = LV_OPA_90;
+          g1.x = 0; g1.y = base_y;
+          g2.x = W - 1; g2.y = base_y;
+          pts2[0] = g1;
+          pts2[1] = g2;
+          lv_canvas_draw_line(id(info_net_graph), pts2, 2, &grid);
+
+          // RX: cyan
+          lv_draw_line_dsc_t rx_fill;
+          lv_draw_line_dsc_init(&rx_fill);
+          rx_fill.width = 1;
+          rx_fill.opa = LV_OPA_50;
+          rx_fill.color = lv_color_make(0x38, 0xBD, 0xF8);
+
+          lv_draw_line_dsc_t rx_line;
+          lv_draw_line_dsc_init(&rx_line);
+          rx_line.width = 2;
+          rx_line.opa = LV_OPA_COVER;
+          rx_line.color = lv_color_make(0x38, 0xBD, 0xF8);
+          rx_line.round_start = 1;
+          rx_line.round_end = 1;
+
+          // TX: purple
+          lv_draw_line_dsc_t tx_fill;
+          lv_draw_line_dsc_init(&tx_fill);
+          tx_fill.width = 1;
+          tx_fill.opa = LV_OPA_40;
+          tx_fill.color = lv_color_make(0xA8, 0x55, 0xF7);
+
+          lv_draw_line_dsc_t tx_line;
+          lv_draw_line_dsc_init(&tx_line);
+          tx_line.width = 2;
+          tx_line.opa = LV_OPA_COVER;
+          tx_line.color = lv_color_make(0xA8, 0x55, 0xF7);
+          tx_line.round_start = 1;
+          tx_line.round_end = 1;
+
+          // Filled areas (drawn first).
+          for (int x = 0; x < W; x++) {
+            const uint32_t rxv = interp_at_x(id(net_rx_hist), x);
+            const uint32_t txv = interp_at_x(id(net_tx_hist), x);
+            const int ry = sample_to_y(rxv);
+            const int ty = sample_to_y(txv);
+
+            lv_point_t a1, a2;
+            a1.x = x; a1.y = ry;
+            a2.x = x; a2.y = base_y;
+            if (ry < base_y) {
+              pts2[0] = a1;
+              pts2[1] = a2;
+              lv_canvas_draw_line(id(info_net_graph), pts2, 2, &rx_fill);
+            }
+
+            a1.y = ty;
+            if (ty < base_y) {
+              pts2[0] = a1;
+              pts2[1] = a2;
+              lv_canvas_draw_line(id(info_net_graph), pts2, 2, &tx_fill);
+            }
+          }
+
+          // Lines on top (every 2px to keep draw cost down).
+          lv_point_t prx, ptx, cur;
+          prx.x = 0; prx.y = sample_to_y(interp_at_x(id(net_rx_hist), 0));
+          ptx.x = 0; ptx.y = sample_to_y(interp_at_x(id(net_tx_hist), 0));
+          for (int x = 2; x < W; x += 2) {
+            cur.x = x;
+            cur.y = sample_to_y(interp_at_x(id(net_rx_hist), x));
+            pts2[0] = prx;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(info_net_graph), pts2, 2, &rx_line);
+            prx = cur;
+
+            cur.y = sample_to_y(interp_at_x(id(net_tx_hist), x));
+            pts2[0] = ptx;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(info_net_graph), pts2, 2, &tx_line);
+            ptx = cur;
+          }
+
+          // Endpoint markers (NOW).
+          lv_draw_rect_dsc_t dot;
+          lv_draw_rect_dsc_init(&dot);
+          dot.radius = 6;
+          dot.bg_opa = LV_OPA_COVER;
+          dot.border_width = 2;
+          dot.border_opa = LV_OPA_COVER;
+
+          const int endx = W - 1;
+          const int rx_endy = sample_to_y(interp_at_x(id(net_rx_hist), endx));
+          const int tx_endy = sample_to_y(interp_at_x(id(net_tx_hist), endx));
+
+          dot.bg_color = lv_color_make(0x38, 0xBD, 0xF8);
+          dot.border_color = lv_color_make(0xE0, 0xF2, 0xFE);
+          lv_canvas_draw_rect(id(info_net_graph), endx - 4, rx_endy - 4, 9, 9, &dot);
+
+          dot.bg_color = lv_color_make(0xA8, 0x55, 0xF7);
+          dot.border_color = lv_color_make(0xF3, 0xE8, 0xFF);
+          lv_canvas_draw_rect(id(info_net_graph), endx - 4, tx_endy - 4, 9, 9, &dot);
+
+          id(net_redraw_pending) = false;
+
+  - id: redraw_sys_graph
+    then:
+      - lambda: |-
+          if (id(sys_graph) == nullptr) return;
+          if (id(Info_2) == nullptr || id(Info_2)->obj == nullptr) return;
+          // Only draw when the System subpage is actually visible.
+          if (lv_scr_act() != id(Info_2)->obj) return;
+
+          const int W = (int) lv_obj_get_width(id(sys_graph));
+          const int H = (int) lv_obj_get_height(id(sys_graph));
+          if (W <= 2 || H <= 2) return;
+
+          lv_canvas_fill_bg(id(sys_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+
+          const uint32_t now = millis();
+          const uint32_t cpu_ms = id(sys_cpu_last_ms);
+          const uint32_t mem_ms = id(sys_mem_last_ms);
+          const bool have_data = id(sys_has_data) && id(sys_hist_init) && cpu_ms != 0U && mem_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t) std::max((uint32_t)(now - cpu_ms), (uint32_t)(now - mem_ms)) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          // Update headline numbers.
+          if (id(sys_cpu_value) != nullptr) {
+            float v = id(sys_cpu_pct_last);
+            if (isnan(v)) v = 0.0f;
+            if (v < 0.0f) v = 0.0f;
+            if (v > 100.0f) v = 100.0f;
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%.0f", v);
+            lv_label_set_text(id(sys_cpu_value), buf);
+            lv_obj_set_style_text_color(id(sys_cpu_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xE0, 0xF2, 0xFE), 0);
+          }
+
+          if (id(sys_mem_value) != nullptr) {
+            float v = id(sys_mem_pct_last);
+            if (isnan(v)) v = 0.0f;
+            if (v < 0.0f) v = 0.0f;
+            if (v > 100.0f) v = 100.0f;
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%.0f", v);
+            lv_label_set_text(id(sys_mem_value), buf);
+            lv_obj_set_style_text_color(id(sys_mem_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xF3, 0xE8, 0xFF), 0);
+          }
+
+          // Unified status badge.
+          if (id(sys_loading_label) != nullptr) {
+            if (offline) {
+              lv_label_set_text(id(sys_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(sys_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(sys_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(sys_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(sys_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(sys_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(sys_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(sys_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(sys_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(sys_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(sys_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(sys_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          // Fixed scale: 0..100.0% stored as 0..1000 (tenths).
+          const uint32_t maxv = 1000U;
+          const int base_y = H - 1;
+          lv_point_t pts2[2];
+
+          // Subtle grid (2 horizontal guides + baseline), like the Network graph.
+          lv_draw_line_dsc_t grid;
+          lv_draw_line_dsc_init(&grid);
+          grid.width = 1;
+          grid.opa = LV_OPA_60;
+          grid.color = lv_color_make(0x00, 0x15, 0x44);
+          lv_point_t g1, g2;
+          for (int k = 1; k <= 2; k++) {
+            const int y = (H * k) / 3;
+            g1.x = 0; g1.y = y;
+            g2.x = W - 1; g2.y = y;
+            pts2[0] = g1;
+            pts2[1] = g2;
+            lv_canvas_draw_line(id(sys_graph), pts2, 2, &grid);
+          }
+          grid.opa = LV_OPA_90;
+          g1.x = 0; g1.y = base_y;
+          g2.x = W - 1; g2.y = base_y;
+          pts2[0] = g1;
+          pts2[1] = g2;
+          lv_canvas_draw_line(id(sys_graph), pts2, 2, &grid);
+
+          if (!have_data || stale) return;
+
+          auto sample_to_y = [&](uint32_t v) -> int {
+            const int h = std::max(1, H - 2);
+            if (v > maxv) v = maxv;
+            int y = base_y - (int)(((uint64_t)v * (uint64_t)h) / (uint64_t)maxv);
+            if (y < 0) y = 0;
+            if (y > base_y) y = base_y;
+            return y;
+          };
+
+          auto interp_at_x = [&](const std::array<uint16_t, 48> &arr, int x) -> uint32_t {
+            const int srcN = 48;
+            if (W <= 1) return (uint32_t)arr[srcN - 1];
+            const int denom = W - 1;
+            const int n = x * (srcN - 1);
+            const int i0 = n / denom;
+            const int frac = n - i0 * denom;
+            const int i1 = (i0 < (srcN - 1)) ? (i0 + 1) : i0;
+            const int32_t v0 = (int32_t)arr[i0];
+            const int32_t v1 = (int32_t)arr[i1];
+            int32_t v = v0 + ((v1 - v0) * frac) / denom;
+            if (v < 0) v = 0;
+            return (uint32_t)v;
+          };
+
+          // CPU: cyan
+          lv_draw_line_dsc_t cpu_fill;
+          lv_draw_line_dsc_init(&cpu_fill);
+          cpu_fill.width = 1;
+          cpu_fill.opa = LV_OPA_50;
+          cpu_fill.color = lv_color_make(0x38, 0xBD, 0xF8);
+
+          lv_draw_line_dsc_t cpu_line;
+          lv_draw_line_dsc_init(&cpu_line);
+          cpu_line.width = 2;
+          cpu_line.opa = LV_OPA_COVER;
+          cpu_line.color = lv_color_make(0x38, 0xBD, 0xF8);
+          cpu_line.round_start = 1;
+          cpu_line.round_end = 1;
+
+          // MEM: purple
+          lv_draw_line_dsc_t mem_fill;
+          lv_draw_line_dsc_init(&mem_fill);
+          mem_fill.width = 1;
+          mem_fill.opa = LV_OPA_40;
+          mem_fill.color = lv_color_make(0xA8, 0x55, 0xF7);
+
+          lv_draw_line_dsc_t mem_line;
+          lv_draw_line_dsc_init(&mem_line);
+          mem_line.width = 2;
+          mem_line.opa = LV_OPA_COVER;
+          mem_line.color = lv_color_make(0xA8, 0x55, 0xF7);
+          mem_line.round_start = 1;
+          mem_line.round_end = 1;
+
+          // Filled areas.
+          for (int x = 0; x < W; x++) {
+            const uint32_t cv = interp_at_x(id(sys_cpu_hist), x);
+            const uint32_t mv = interp_at_x(id(sys_mem_hist), x);
+            const int cy = sample_to_y(cv);
+            const int my = sample_to_y(mv);
+
+            pts2[0].x = x; pts2[0].y = cy;
+            pts2[1].x = x; pts2[1].y = base_y;
+            if (cy < base_y) lv_canvas_draw_line(id(sys_graph), pts2, 2, &cpu_fill);
+
+            pts2[0].y = my;
+            if (my < base_y) lv_canvas_draw_line(id(sys_graph), pts2, 2, &mem_fill);
+          }
+
+          // Lines (every 2px).
+          lv_point_t p_cpu, p_mem, cur;
+          p_cpu.x = 0; p_cpu.y = sample_to_y(interp_at_x(id(sys_cpu_hist), 0));
+          p_mem.x = 0; p_mem.y = sample_to_y(interp_at_x(id(sys_mem_hist), 0));
+          for (int x = 2; x < W; x += 2) {
+            cur.x = x;
+            cur.y = sample_to_y(interp_at_x(id(sys_cpu_hist), x));
+            pts2[0] = p_cpu;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(sys_graph), pts2, 2, &cpu_line);
+            p_cpu = cur;
+
+            cur.y = sample_to_y(interp_at_x(id(sys_mem_hist), x));
+            pts2[0] = p_mem;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(sys_graph), pts2, 2, &mem_line);
+            p_mem = cur;
+          }
+
+          // Endpoint markers.
+          lv_draw_rect_dsc_t dot;
+          lv_draw_rect_dsc_init(&dot);
+          dot.radius = 6;
+          dot.bg_opa = LV_OPA_COVER;
+          dot.border_width = 2;
+          dot.border_opa = LV_OPA_COVER;
+
+          const int endx = W - 1;
+          const int cpu_endy = sample_to_y(interp_at_x(id(sys_cpu_hist), endx));
+          const int mem_endy = sample_to_y(interp_at_x(id(sys_mem_hist), endx));
+
+          dot.bg_color = lv_color_make(0x38, 0xBD, 0xF8);
+          dot.border_color = lv_color_make(0xE0, 0xF2, 0xFE);
+          lv_canvas_draw_rect(id(sys_graph), endx - 4, cpu_endy - 4, 9, 9, &dot);
+
+          dot.bg_color = lv_color_make(0xA8, 0x55, 0xF7);
+          dot.border_color = lv_color_make(0xF3, 0xE8, 0xFF);
+          lv_canvas_draw_rect(id(sys_graph), endx - 4, mem_endy - 4, 9, 9, &dot);
+
+          id(sys_redraw_pending) = false;
+
+  - id: redraw_cpu_temp_graph
+    then:
+      - lambda: |-
+          if (id(cpu_temp_graph) == nullptr) return;
+          if (id(Info_3) == nullptr || id(Info_3)->obj == nullptr) return;
+          // Only draw when the CPU Temp subpage is actually visible.
+          if (lv_scr_act() != id(Info_3)->obj) return;
+
+          const int W = (int) lv_obj_get_width(id(cpu_temp_graph));
+          const int H = (int) lv_obj_get_height(id(cpu_temp_graph));
+          if (W <= 2 || H <= 2) return;
+
+          lv_canvas_fill_bg(id(cpu_temp_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+
+          const uint32_t now = millis();
+          const uint32_t t_ms = id(cpu_temp_last_ms);
+          const bool have_data = id(temp_has_data) && id(temp_hist_init) && t_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t)(now - t_ms) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool unavailable = !id(cpu_temp_metric_available);
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          // Update headline number.
+          if (id(cpu_temp_value) != nullptr) {
+            if (unavailable) {
+              lv_label_set_text(id(cpu_temp_value), "--");
+              lv_obj_set_style_text_color(id(cpu_temp_value), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else {
+              float v = id(cpu_temp_c_last);
+              if (isnan(v)) v = 0.0f;
+              if (v < 0.0f) v = 0.0f;
+              if (v > 100.0f) v = 100.0f;
+              char buf[16];
+              snprintf(buf, sizeof(buf), "%.0f", v);
+              lv_label_set_text(id(cpu_temp_value), buf);
+              lv_obj_set_style_text_color(id(cpu_temp_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xE0, 0xF2, 0xFE), 0);
+            }
+          }
+
+          if (id(cpu_temp_loading_label) != nullptr) {
+            if (unavailable) {
+              lv_label_set_text(id(cpu_temp_loading_label), "UNAVAILABLE");
+              lv_obj_set_style_text_color(id(cpu_temp_loading_label), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+              lv_obj_clear_flag(id(cpu_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (offline) {
+              lv_label_set_text(id(cpu_temp_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(cpu_temp_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(cpu_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(cpu_temp_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(cpu_temp_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(cpu_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(cpu_temp_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(cpu_temp_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(cpu_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(cpu_temp_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(cpu_temp_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(cpu_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          // Fixed scale: 0..100.0°C stored as 0..1000 (tenths).
+          const uint32_t maxv = 1000U;
+          const int base_y = H - 1;
+          lv_point_t pts2[2];
+
+          // Subtle grid (2 horizontal guides + baseline), like the Network graph.
+          lv_draw_line_dsc_t grid;
+          lv_draw_line_dsc_init(&grid);
+          grid.width = 1;
+          grid.opa = LV_OPA_60;
+          grid.color = lv_color_make(0x00, 0x15, 0x44);
+          lv_point_t g1, g2;
+          for (int k = 1; k <= 2; k++) {
+            const int y = (H * k) / 3;
+            g1.x = 0; g1.y = y;
+            g2.x = W - 1; g2.y = y;
+            pts2[0] = g1;
+            pts2[1] = g2;
+            lv_canvas_draw_line(id(cpu_temp_graph), pts2, 2, &grid);
+          }
+          grid.opa = LV_OPA_90;
+          g1.x = 0; g1.y = base_y;
+          g2.x = W - 1; g2.y = base_y;
+          pts2[0] = g1;
+          pts2[1] = g2;
+          lv_canvas_draw_line(id(cpu_temp_graph), pts2, 2, &grid);
+
+          if (unavailable) return;
+          if (!have_data || stale) return;
+
+          auto sample_to_y = [&](uint32_t v) -> int {
+            const int h = std::max(1, H - 2);
+            if (v > maxv) v = maxv;
+            int y = base_y - (int)(((uint64_t)v * (uint64_t)h) / (uint64_t)maxv);
+            if (y < 0) y = 0;
+            if (y > base_y) y = base_y;
+            return y;
+          };
+
+          auto interp_at_x = [&](const std::array<uint16_t, 48> &arr, int x) -> uint32_t {
+            const int srcN = 48;
+            if (W <= 1) return (uint32_t)arr[srcN - 1];
+            const int denom = W - 1;
+            const int n = x * (srcN - 1);
+            const int i0 = n / denom;
+            const int frac = n - i0 * denom;
+            const int i1 = (i0 < (srcN - 1)) ? (i0 + 1) : i0;
+            const int32_t v0 = (int32_t)arr[i0];
+            const int32_t v1 = (int32_t)arr[i1];
+            int32_t v = v0 + ((v1 - v0) * frac) / denom;
+            if (v < 0) v = 0;
+            return (uint32_t)v;
+          };
+
+          // Single series: network-cyan.
+          lv_draw_line_dsc_t t_fill;
+          lv_draw_line_dsc_init(&t_fill);
+          t_fill.width = 1;
+          t_fill.opa = LV_OPA_50;
+          t_fill.color = lv_color_make(0x38, 0xBD, 0xF8);
+
+          lv_draw_line_dsc_t t_line;
+          lv_draw_line_dsc_init(&t_line);
+          t_line.width = 2;
+          t_line.opa = LV_OPA_COVER;
+          t_line.color = lv_color_make(0x38, 0xBD, 0xF8);
+          t_line.round_start = 1;
+          t_line.round_end = 1;
+
+          // Filled area.
+          for (int x = 0; x < W; x++) {
+            const uint32_t tv = interp_at_x(id(cpu_temp_hist), x);
+            const int ty = sample_to_y(tv);
+            pts2[0].x = x; pts2[0].y = ty;
+            pts2[1].x = x; pts2[1].y = base_y;
+            if (ty < base_y) lv_canvas_draw_line(id(cpu_temp_graph), pts2, 2, &t_fill);
+          }
+
+          // Line (every 2px).
+          lv_point_t pt, cur;
+          pt.x = 0; pt.y = sample_to_y(interp_at_x(id(cpu_temp_hist), 0));
+          for (int x = 2; x < W; x += 2) {
+            cur.x = x;
+            cur.y = sample_to_y(interp_at_x(id(cpu_temp_hist), x));
+            pts2[0] = pt;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(cpu_temp_graph), pts2, 2, &t_line);
+            pt = cur;
+          }
+
+          // Endpoint marker.
+          lv_draw_rect_dsc_t dot;
+          lv_draw_rect_dsc_init(&dot);
+          dot.radius = 6;
+          dot.bg_opa = LV_OPA_COVER;
+          dot.border_width = 2;
+          dot.border_opa = LV_OPA_COVER;
+          dot.bg_color = lv_color_make(0x38, 0xBD, 0xF8);
+          dot.border_color = lv_color_make(0xE0, 0xF2, 0xFE);
+
+          const int endx = W - 1;
+          const int endy = sample_to_y(interp_at_x(id(cpu_temp_hist), endx));
+          lv_canvas_draw_rect(id(cpu_temp_graph), endx - 4, endy - 4, 9, 9, &dot);
+
+          id(temp_redraw_pending) = false;
+
+  - id: redraw_disk_usage_graph
+    then:
+      - lambda: |-
+          if (id(disk_usage_graph) == nullptr) return;
+          if (id(Info_5) == nullptr || id(Info_5)->obj == nullptr) return;
+          // Only draw when the disk_usage subpage is actually visible.
+          if (lv_scr_act() != id(Info_5)->obj) return;
+
+          const int W = (int) lv_obj_get_width(id(disk_usage_graph));
+          const int H = (int) lv_obj_get_height(id(disk_usage_graph));
+          if (W <= 2 || H <= 2) return;
+
+          lv_canvas_fill_bg(id(disk_usage_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+
+          const uint32_t now = millis();
+          const uint32_t t_ms = id(disk_usage_last_ms);
+          const bool have_data = id(disk_usage_has_data) && id(disk_usage_hist_init) && t_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t)(now - t_ms) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          // Update headline number.
+          if (id(disk_usage_value) != nullptr) {
+            float v = id(disk_usage_pct_last);
+            if (isnan(v)) v = 0.0f;
+            if (v < 0.0f) v = 0.0f;
+            if (v > 100.0f) v = 100.0f;
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%.0f", v);
+            lv_label_set_text(id(disk_usage_value), buf);
+            lv_obj_set_style_text_color(id(disk_usage_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xE0, 0xF2, 0xFE), 0);
+          }
+
+          if (id(disk_usage_loading_label) != nullptr) {
+            if (offline) {
+              lv_label_set_text(id(disk_usage_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(disk_usage_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(disk_usage_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(disk_usage_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(disk_usage_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(disk_usage_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(disk_usage_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(disk_usage_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(disk_usage_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(disk_usage_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(disk_usage_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(disk_usage_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          // Fixed scale: 0..100.0% stored as 0..1000 (tenths).
+          const uint32_t maxv = 1000U;
+          const int base_y = H - 1;
+          lv_point_t pts2[2];
+
+          // Subtle grid (2 horizontal guides + baseline), like the Network graph.
+          lv_draw_line_dsc_t grid;
+          lv_draw_line_dsc_init(&grid);
+          grid.width = 1;
+          grid.opa = LV_OPA_60;
+          grid.color = lv_color_make(0x00, 0x15, 0x44);
+          lv_point_t g1, g2;
+          for (int k = 1; k <= 2; k++) {
+            const int y = (H * k) / 3;
+            g1.x = 0; g1.y = y;
+            g2.x = W - 1; g2.y = y;
+            pts2[0] = g1;
+            pts2[1] = g2;
+            lv_canvas_draw_line(id(disk_usage_graph), pts2, 2, &grid);
+          }
+          grid.opa = LV_OPA_90;
+          g1.x = 0; g1.y = base_y;
+          g2.x = W - 1; g2.y = base_y;
+          pts2[0] = g1;
+          pts2[1] = g2;
+          lv_canvas_draw_line(id(disk_usage_graph), pts2, 2, &grid);
+
+          if (!have_data || stale) return;
+
+          auto sample_to_y = [&](uint32_t v) -> int {
+            const int h = std::max(1, H - 2);
+            if (v > maxv) v = maxv;
+            int y = base_y - (int)(((uint64_t)v * (uint64_t)h) / (uint64_t)maxv);
+            if (y < 0) y = 0;
+            if (y > base_y) y = base_y;
+            return y;
+          };
+
+          auto interp_at_x = [&](const std::array<uint16_t, 48> &arr, int x) -> uint32_t {
+            const int srcN = 48;
+            if (W <= 1) return (uint32_t)arr[srcN - 1];
+            const int denom = W - 1;
+            const int n = x * (srcN - 1);
+            const int i0 = n / denom;
+            const int frac = n - i0 * denom;
+            const int i1 = (i0 < (srcN - 1)) ? (i0 + 1) : i0;
+            const int32_t v0 = (int32_t)arr[i0];
+            const int32_t v1 = (int32_t)arr[i1];
+            int32_t v = v0 + ((v1 - v0) * frac) / denom;
+            if (v < 0) v = 0;
+            return (uint32_t)v;
+          };
+
+          // Single series: network-cyan.
+          lv_draw_line_dsc_t t_fill;
+          lv_draw_line_dsc_init(&t_fill);
+          t_fill.width = 1;
+          t_fill.opa = LV_OPA_50;
+          t_fill.color = lv_color_make(0x38, 0xBD, 0xF8);
+
+          lv_draw_line_dsc_t t_line;
+          lv_draw_line_dsc_init(&t_line);
+          t_line.width = 2;
+          t_line.opa = LV_OPA_COVER;
+          t_line.color = lv_color_make(0x38, 0xBD, 0xF8);
+          t_line.round_start = 1;
+          t_line.round_end = 1;
+
+          // Filled area.
+          for (int x = 0; x < W; x++) {
+            const uint32_t tv = interp_at_x(id(disk_usage_hist), x);
+            const int ty = sample_to_y(tv);
+            pts2[0].x = x; pts2[0].y = ty;
+            pts2[1].x = x; pts2[1].y = base_y;
+            if (ty < base_y) lv_canvas_draw_line(id(disk_usage_graph), pts2, 2, &t_fill);
+          }
+
+          // Line (every 2px).
+          lv_point_t pt, cur;
+          pt.x = 0; pt.y = sample_to_y(interp_at_x(id(disk_usage_hist), 0));
+          for (int x = 2; x < W; x += 2) {
+            cur.x = x;
+            cur.y = sample_to_y(interp_at_x(id(disk_usage_hist), x));
+            pts2[0] = pt;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(disk_usage_graph), pts2, 2, &t_line);
+            pt = cur;
+          }
+
+          // Endpoint marker.
+          lv_draw_rect_dsc_t dot;
+          lv_draw_rect_dsc_init(&dot);
+          dot.radius = 6;
+          dot.bg_opa = LV_OPA_COVER;
+          dot.border_width = 2;
+          dot.border_opa = LV_OPA_COVER;
+          dot.bg_color = lv_color_make(0x38, 0xBD, 0xF8);
+          dot.border_color = lv_color_make(0xE0, 0xF2, 0xFE);
+
+          const int endx = W - 1;
+          const int endy = sample_to_y(interp_at_x(id(disk_usage_hist), endx));
+          lv_canvas_draw_rect(id(disk_usage_graph), endx - 4, endy - 4, 9, 9, &dot);
+
+          id(disk_usage_redraw_pending) = false;
+
+
+  - id: redraw_disk_temp_graph
+    then:
+      - lambda: |-
+          if (id(disk_temp_graph) == nullptr) return;
+          if (id(Info_4) == nullptr || id(Info_4)->obj == nullptr) return;
+          // Only draw when the Disk Temp subpage is actually visible.
+          if (lv_scr_act() != id(Info_4)->obj) return;
+
+          const int W = (int) lv_obj_get_width(id(disk_temp_graph));
+          const int H = (int) lv_obj_get_height(id(disk_temp_graph));
+          if (W <= 2 || H <= 2) return;
+
+          lv_canvas_fill_bg(id(disk_temp_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+
+          const uint32_t now = millis();
+          const uint32_t t_ms = id(disk_temp_last_ms);
+          const bool have_data = id(disk_temp_has_data) && id(disk_temp_hist_init) && t_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t)(now - t_ms) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool unavailable = !id(disk_temp_metric_available);
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          // Update headline number.
+          if (id(disk_temp_value) != nullptr) {
+            if (unavailable) {
+              lv_label_set_text(id(disk_temp_value), "--");
+              lv_obj_set_style_text_color(id(disk_temp_value), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else {
+              float v = id(disk_temp_c_last);
+              if (isnan(v)) v = 0.0f;
+              if (v < 0.0f) v = 0.0f;
+              if (v > 100.0f) v = 100.0f;
+              char buf[16];
+              snprintf(buf, sizeof(buf), "%.0f", v);
+              lv_label_set_text(id(disk_temp_value), buf);
+              lv_obj_set_style_text_color(id(disk_temp_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xF3, 0xE8, 0xFF), 0);
+            }
+          }
+
+          if (id(disk_temp_loading_label) != nullptr) {
+            if (unavailable) {
+              lv_label_set_text(id(disk_temp_loading_label), "UNAVAILABLE");
+              lv_obj_set_style_text_color(id(disk_temp_loading_label), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+              lv_obj_clear_flag(id(disk_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (offline) {
+              lv_label_set_text(id(disk_temp_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(disk_temp_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(disk_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(disk_temp_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(disk_temp_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(disk_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(disk_temp_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(disk_temp_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(disk_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(disk_temp_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(disk_temp_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(disk_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          // Fixed scale: 0..100.0°C stored as 0..1000 (tenths).
+          const uint32_t maxv = 1000U;
+          const int base_y = H - 1;
+          lv_point_t pts2[2];
+
+          // Subtle grid (2 horizontal guides + baseline), like the Network graph.
+          lv_draw_line_dsc_t grid;
+          lv_draw_line_dsc_init(&grid);
+          grid.width = 1;
+          grid.opa = LV_OPA_60;
+          grid.color = lv_color_make(0x00, 0x15, 0x44);
+          lv_point_t g1, g2;
+          for (int k = 1; k <= 2; k++) {
+            const int y = (H * k) / 3;
+            g1.x = 0; g1.y = y;
+            g2.x = W - 1; g2.y = y;
+            pts2[0] = g1;
+            pts2[1] = g2;
+            lv_canvas_draw_line(id(disk_temp_graph), pts2, 2, &grid);
+          }
+          grid.opa = LV_OPA_90;
+          g1.x = 0; g1.y = base_y;
+          g2.x = W - 1; g2.y = base_y;
+          pts2[0] = g1;
+          pts2[1] = g2;
+          lv_canvas_draw_line(id(disk_temp_graph), pts2, 2, &grid);
+
+          if (unavailable) return;
+          if (!have_data || stale) return;
+
+          auto sample_to_y = [&](uint32_t v) -> int {
+            const int h = std::max(1, H - 2);
+            if (v > maxv) v = maxv;
+            int y = base_y - (int)(((uint64_t)v * (uint64_t)h) / (uint64_t)maxv);
+            if (y < 0) y = 0;
+            if (y > base_y) y = base_y;
+            return y;
+          };
+
+          auto interp_at_x = [&](const std::array<uint16_t, 48> &arr, int x) -> uint32_t {
+            const int srcN = 48;
+            if (W <= 1) return (uint32_t)arr[srcN - 1];
+            const int denom = W - 1;
+            const int n = x * (srcN - 1);
+            const int i0 = n / denom;
+            const int frac = n - i0 * denom;
+            const int i1 = (i0 < (srcN - 1)) ? (i0 + 1) : i0;
+            const int32_t v0 = (int32_t)arr[i0];
+            const int32_t v1 = (int32_t)arr[i1];
+            int32_t v = v0 + ((v1 - v0) * frac) / denom;
+            if (v < 0) v = 0;
+            return (uint32_t)v;
+          };
+
+          // Single series: network-purple.
+          lv_draw_line_dsc_t t_fill;
+          lv_draw_line_dsc_init(&t_fill);
+          t_fill.width = 1;
+          t_fill.opa = LV_OPA_50;
+          t_fill.color = lv_color_make(0xA8, 0x55, 0xF7);
+
+          lv_draw_line_dsc_t t_line;
+          lv_draw_line_dsc_init(&t_line);
+          t_line.width = 2;
+          t_line.opa = LV_OPA_COVER;
+          t_line.color = lv_color_make(0xA8, 0x55, 0xF7);
+          t_line.round_start = 1;
+          t_line.round_end = 1;
+
+          // Filled area.
+          for (int x = 0; x < W; x++) {
+            const uint32_t tv = interp_at_x(id(disk_temp_hist), x);
+            const int ty = sample_to_y(tv);
+            pts2[0].x = x; pts2[0].y = ty;
+            pts2[1].x = x; pts2[1].y = base_y;
+            if (ty < base_y) lv_canvas_draw_line(id(disk_temp_graph), pts2, 2, &t_fill);
+          }
+
+          // Line (every 2px).
+          lv_point_t pt, cur;
+          pt.x = 0; pt.y = sample_to_y(interp_at_x(id(disk_temp_hist), 0));
+          for (int x = 2; x < W; x += 2) {
+            cur.x = x;
+            cur.y = sample_to_y(interp_at_x(id(disk_temp_hist), x));
+            pts2[0] = pt;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(disk_temp_graph), pts2, 2, &t_line);
+            pt = cur;
+          }
+
+          // Endpoint marker.
+          lv_draw_rect_dsc_t dot;
+          lv_draw_rect_dsc_init(&dot);
+          dot.radius = 6;
+          dot.bg_opa = LV_OPA_COVER;
+          dot.border_width = 2;
+          dot.border_opa = LV_OPA_COVER;
+          dot.bg_color = lv_color_make(0xA8, 0x55, 0xF7);
+          dot.border_color = lv_color_make(0xF3, 0xE8, 0xFF);
+
+          const int endx = W - 1;
+          const int endy = sample_to_y(interp_at_x(id(disk_temp_hist), endx));
+          lv_canvas_draw_rect(id(disk_temp_graph), endx - 4, endy - 4, 9, 9, &dot);
+
+          id(disk_temp_redraw_pending) = false;
+
+  - id: redraw_gpu_graph
+    then:
+      - lambda: |-
+          if (id(gpu_graph) == nullptr) return;
+          if (id(Info_6) == nullptr || id(Info_6)->obj == nullptr) return;
+          if (lv_scr_act() != id(Info_6)->obj) return;
+
+          const int W = (int) lv_obj_get_width(id(gpu_graph));
+          const int H = (int) lv_obj_get_height(id(gpu_graph));
+          if (W <= 2 || H <= 2) return;
+
+          lv_canvas_fill_bg(id(gpu_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+
+          const uint32_t now = millis();
+          const uint32_t t_ms = id(gpu_last_ms);
+          const bool have_data = id(gpu_has_data) && id(gpu_hist_init) && t_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t)(now - t_ms) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool disabled = !id(gpu_metrics_enabled);
+          const bool unavailable = !id(gpu_metric_available);
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          if (id(gpu_util_value) != nullptr) {
+            if (disabled) {
+              lv_label_set_text(id(gpu_util_value), "--");
+              lv_obj_set_style_text_color(id(gpu_util_value), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else if (unavailable) {
+              lv_label_set_text(id(gpu_util_value), "--");
+              lv_obj_set_style_text_color(id(gpu_util_value), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else {
+              float v = id(gpu_util_pct_last);
+              if (isnan(v)) v = 0.0f;
+              if (v < 0.0f) v = 0.0f;
+              if (v > 100.0f) v = 100.0f;
+              char buf[16];
+              snprintf(buf, sizeof(buf), "%.0f", v);
+              lv_label_set_text(id(gpu_util_value), buf);
+              lv_obj_set_style_text_color(id(gpu_util_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xE0, 0xF2, 0xFE), 0);
+            }
+          }
+
+          if (id(gpu_temp_value) != nullptr) {
+            if (disabled) {
+              lv_label_set_text(id(gpu_temp_value), "--");
+              lv_obj_set_style_text_color(id(gpu_temp_value), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else if (unavailable) {
+              lv_label_set_text(id(gpu_temp_value), "--");
+              lv_obj_set_style_text_color(id(gpu_temp_value), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else {
+              float v = id(gpu_temp_c_last);
+              if (isnan(v)) v = 0.0f;
+              if (v < 0.0f) v = 0.0f;
+              if (v > 100.0f) v = 100.0f;
+              char buf[16];
+              snprintf(buf, sizeof(buf), "%.0f", v);
+              lv_label_set_text(id(gpu_temp_value), buf);
+              lv_obj_set_style_text_color(id(gpu_temp_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xF3, 0xE8, 0xFF), 0);
+            }
+          }
+
+          if (id(gpu_loading_label) != nullptr) {
+            if (disabled) {
+              lv_label_set_text(id(gpu_loading_label), "DISABLED");
+              lv_obj_set_style_text_color(id(gpu_loading_label), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+              lv_obj_clear_flag(id(gpu_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (unavailable) {
+              lv_label_set_text(id(gpu_loading_label), "UNAVAILABLE");
+              lv_obj_set_style_text_color(id(gpu_loading_label), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+              lv_obj_clear_flag(id(gpu_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (offline) {
+              lv_label_set_text(id(gpu_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(gpu_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(gpu_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(gpu_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(gpu_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(gpu_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(gpu_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(gpu_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(gpu_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(gpu_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(gpu_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(gpu_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          const uint32_t maxv = 1000U;
+          const int base_y = H - 1;
+          lv_point_t pts2[2];
+
+          lv_draw_line_dsc_t grid;
+          lv_draw_line_dsc_init(&grid);
+          grid.width = 1;
+          grid.opa = LV_OPA_60;
+          grid.color = lv_color_make(0x00, 0x15, 0x44);
+          lv_point_t g1, g2;
+          for (int k = 1; k <= 2; k++) {
+            const int y = (H * k) / 3;
+            g1.x = 0; g1.y = y;
+            g2.x = W - 1; g2.y = y;
+            pts2[0] = g1;
+            pts2[1] = g2;
+            lv_canvas_draw_line(id(gpu_graph), pts2, 2, &grid);
+          }
+          grid.opa = LV_OPA_90;
+          g1.x = 0; g1.y = base_y;
+          g2.x = W - 1; g2.y = base_y;
+          pts2[0] = g1;
+          pts2[1] = g2;
+          lv_canvas_draw_line(id(gpu_graph), pts2, 2, &grid);
+
+          if (disabled) return;
+          if (unavailable) return;
+          if (!have_data || stale) return;
+
+          auto sample_to_y = [&](uint32_t v) -> int {
+            const int h = std::max(1, H - 2);
+            if (v > maxv) v = maxv;
+            int y = base_y - (int)(((uint64_t)v * (uint64_t)h) / (uint64_t)maxv);
+            if (y < 0) y = 0;
+            if (y > base_y) y = base_y;
+            return y;
+          };
+
+          auto interp_at_x = [&](const std::array<uint16_t, 48> &arr, int x) -> uint32_t {
+            const int srcN = 48;
+            if (W <= 1) return (uint32_t)arr[srcN - 1];
+            const int denom = W - 1;
+            const int n = x * (srcN - 1);
+            const int i0 = n / denom;
+            const int frac = n - i0 * denom;
+            const int i1 = (i0 < (srcN - 1)) ? (i0 + 1) : i0;
+            const int32_t v0 = (int32_t)arr[i0];
+            const int32_t v1 = (int32_t)arr[i1];
+            int32_t v = v0 + ((v1 - v0) * frac) / denom;
+            if (v < 0) v = 0;
+            return (uint32_t)v;
+          };
+
+          lv_draw_line_dsc_t util_fill;
+          lv_draw_line_dsc_init(&util_fill);
+          util_fill.width = 1;
+          util_fill.opa = LV_OPA_50;
+          util_fill.color = lv_color_make(0x38, 0xBD, 0xF8);
+
+          lv_draw_line_dsc_t util_line;
+          lv_draw_line_dsc_init(&util_line);
+          util_line.width = 2;
+          util_line.opa = LV_OPA_COVER;
+          util_line.color = lv_color_make(0x38, 0xBD, 0xF8);
+          util_line.round_start = 1;
+          util_line.round_end = 1;
+
+          lv_draw_line_dsc_t temp_fill;
+          lv_draw_line_dsc_init(&temp_fill);
+          temp_fill.width = 1;
+          temp_fill.opa = LV_OPA_40;
+          temp_fill.color = lv_color_make(0xA8, 0x55, 0xF7);
+
+          lv_draw_line_dsc_t temp_line;
+          lv_draw_line_dsc_init(&temp_line);
+          temp_line.width = 2;
+          temp_line.opa = LV_OPA_COVER;
+          temp_line.color = lv_color_make(0xA8, 0x55, 0xF7);
+          temp_line.round_start = 1;
+          temp_line.round_end = 1;
+
+          for (int x = 0; x < W; x++) {
+            const uint32_t uv = interp_at_x(id(gpu_util_hist), x);
+            const uint32_t tv = interp_at_x(id(gpu_temp_hist), x);
+            const int uy = sample_to_y(uv);
+            const int ty = sample_to_y(tv);
+
+            pts2[0].x = x; pts2[0].y = uy;
+            pts2[1].x = x; pts2[1].y = base_y;
+            if (uy < base_y) lv_canvas_draw_line(id(gpu_graph), pts2, 2, &util_fill);
+
+            pts2[0].y = ty;
+            if (ty < base_y) lv_canvas_draw_line(id(gpu_graph), pts2, 2, &temp_fill);
+          }
+
+          lv_point_t p_util, p_temp, cur;
+          p_util.x = 0; p_util.y = sample_to_y(interp_at_x(id(gpu_util_hist), 0));
+          p_temp.x = 0; p_temp.y = sample_to_y(interp_at_x(id(gpu_temp_hist), 0));
+          for (int x = 2; x < W; x += 2) {
+            cur.x = x;
+            cur.y = sample_to_y(interp_at_x(id(gpu_util_hist), x));
+            pts2[0] = p_util;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(gpu_graph), pts2, 2, &util_line);
+            p_util = cur;
+
+            cur.y = sample_to_y(interp_at_x(id(gpu_temp_hist), x));
+            pts2[0] = p_temp;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(gpu_graph), pts2, 2, &temp_line);
+            p_temp = cur;
+          }
+
+          lv_draw_rect_dsc_t dot;
+          lv_draw_rect_dsc_init(&dot);
+          dot.radius = 6;
+          dot.bg_opa = LV_OPA_COVER;
+          dot.border_width = 2;
+          dot.border_opa = LV_OPA_COVER;
+
+          const int endx = W - 1;
+          const int util_endy = sample_to_y(interp_at_x(id(gpu_util_hist), endx));
+          const int temp_endy = sample_to_y(interp_at_x(id(gpu_temp_hist), endx));
+
+          dot.bg_color = lv_color_make(0x38, 0xBD, 0xF8);
+          dot.border_color = lv_color_make(0xE0, 0xF2, 0xFE);
+          lv_canvas_draw_rect(id(gpu_graph), endx - 4, util_endy - 4, 9, 9, &dot);
+
+          dot.bg_color = lv_color_make(0xA8, 0x55, 0xF7);
+          dot.border_color = lv_color_make(0xF3, 0xE8, 0xFF);
+          lv_canvas_draw_rect(id(gpu_graph), endx - 4, temp_endy - 4, 9, 9, &dot);
+
+          id(gpu_redraw_pending) = false;
+
+  - id: redraw_uptime_graph
+    then:
+      - lambda: |-
+          if (id(Info_7) == nullptr || id(Info_7)->obj == nullptr) return;
+          // Only update when the Uptime subpage is actually visible.
+          if (lv_scr_act() != id(Info_7)->obj) return;
+
+          const uint32_t now = millis();
+          const uint32_t u_ms = id(uptime_last_ms);
+          const bool have_data = id(uptime_has_data) && u_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t)(now - u_ms) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          if (id(uptime_status_badge) != nullptr) {
+            if (offline) {
+              lv_label_set_text(id(uptime_status_badge), "OFFLINE");
+              lv_obj_set_style_text_color(id(uptime_status_badge), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(uptime_status_badge), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(uptime_status_badge), "LOADING");
+              lv_obj_set_style_text_color(id(uptime_status_badge), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(uptime_status_badge), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(uptime_status_badge), "STALE");
+              lv_obj_set_style_text_color(id(uptime_status_badge), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(uptime_status_badge), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(uptime_status_badge), "LIVE");
+              lv_obj_set_style_text_color(id(uptime_status_badge), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(uptime_status_badge), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          // Show uptime as Days/Hours/Minutes.
+          if (id(uptime_value) != nullptr) {
+            const float x = id(uptime_seconds_last);
+            const uint32_t s = (uint32_t) (isnan(x) || x < 0 ? 0 : x);
+            const uint32_t d = s / 86400U;
+            const uint32_t h = (s % 86400U) / 3600U;
+            const uint32_t m = (s % 3600U) / 60U;
+            char buf[24];
+            snprintf(buf, sizeof(buf), "%ud %uh %um", (unsigned)d, (unsigned)h, (unsigned)m);
+            lv_label_set_text(id(uptime_value), buf);
+            lv_obj_set_style_text_color(id(uptime_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xF3, 0xE8, 0xFF), 0);
+          }
+
+          id(uptime_redraw_pending) = false;
+
+sensor:
+  - platform: wifi_signal
+    id: esp_wifi_rssi_dbm
+    internal: true
+    update_interval: 30s
+
+  - platform: template
+    id: gl_cpu_usage
+    name: "Host CPU Usage"
+    unit_of_measurement: "%"
+    accuracy_decimals: 1
+    state_class: measurement
+    lambda: |-
+      return id(sys_cpu_pct_last);
+    update_interval: 1s
+
+  - platform: template
+    id: gl_cpu_temp
+    name: "Host CPU Temperature"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    state_class: measurement
+    device_class: temperature
+    lambda: |-
+      return id(cpu_temp_c_last);
+    update_interval: 1s
+
+  - platform: template
+    id: gl_mem_percent
+    name: "Host Memory Usage"
+    unit_of_measurement: "%"
+    accuracy_decimals: 1
+    state_class: measurement
+    lambda: |-
+      return id(sys_mem_pct_last);
+    update_interval: 1s
+
+  - platform: template
+    id: gl_uptime_seconds
+    name: "Host Uptime"
+    unit_of_measurement: "s"
+    accuracy_decimals: 0
+    state_class: measurement
+    device_class: duration
+    lambda: |-
+      return id(uptime_seconds_last);
+    update_interval: 1s
+
+  - platform: template
+    id: gl_disk_temp_c
+    name: "Host Disk Temperature"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    state_class: measurement
+    device_class: temperature
+    lambda: |-
+      return id(disk_temp_c_last);
+    update_interval: 1s
+
+  - platform: template
+    id: gl_disk_usage_pct
+    name: "Host Disk Usage"
+    unit_of_measurement: "%"
+    accuracy_decimals: 1
+    state_class: measurement
+    lambda: |-
+      return id(disk_usage_pct_last);
+    update_interval: 1s
+
+  - platform: template
+    id: gl_gpu_temp_c
+    name: "Host GPU Temperature"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    state_class: measurement
+    device_class: temperature
+    lambda: |-
+      return id(gpu_temp_c_last);
+    update_interval: 1s
+
+  - platform: template
+    id: gl_gpu_util_pct
+    name: "Host GPU Utilization"
+    unit_of_measurement: "%"
+    accuracy_decimals: 1
+    state_class: measurement
+    lambda: |-
+      return id(gpu_util_pct_last);
+    update_interval: 1s
+
+  - platform: template
+    id: host_net_rx_kbps
+    name: "Host Network RX Throughput"
+    unit_of_measurement: "kbps"
+    accuracy_decimals: 0
+    state_class: measurement
+    lambda: |-
+      return id(net_rx_kbps_last);
+    update_interval: 1s
+
+  - platform: template
+    id: host_net_tx_kbps
+    name: "Host Network TX Throughput"
+    unit_of_measurement: "kbps"
+    accuracy_decimals: 0
+    state_class: measurement
+    lambda: |-
+      return id(net_tx_kbps_last);
+    update_interval: 1s
+
+  - platform: template
+    id: docker_containers_total
+    name: "Host Docker Containers Total"
+    accuracy_decimals: 0
+    state_class: measurement
+    lambda: |-
+      return id(docker_containers_total_last);
+    update_interval: 1s
+
+  - platform: template
+    id: docker_containers_running
+    name: "Host Docker Containers Running"
+    accuracy_decimals: 0
+    state_class: measurement
+    lambda: |-
+      return id(docker_containers_running_last);
+    update_interval: 1s
+
+  - platform: template
+    id: docker_containers_down
+    name: "Host Docker Containers Down"
+    accuracy_decimals: 0
+    state_class: measurement
+    lambda: |-
+      return id(docker_containers_down_last);
+    update_interval: 1s

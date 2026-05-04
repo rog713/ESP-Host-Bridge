@@ -5,16 +5,20 @@ from typing import Any, Dict
 
 from ..metrics import (
     get_cpu_percent,
+    get_cpu_temp_reading,
     get_cpu_temp_c,
     get_disk_bytes_local,
     get_disk_temp_c,
     get_disk_usage_pct,
+    get_fan_rpm_reading,
     get_fan_rpm,
     get_gpu_metrics,
     get_mem_percent,
     get_net_bytes_local,
     get_uptime_seconds,
+    safe_float,
 )
+from ..poll_profiles import POLL_BUCKET_SLOW, normalize_poll_profile, profile_scaled_interval
 from .base import (
     CleanerSet,
     ConfigFieldSpec,
@@ -86,6 +90,17 @@ HOST_CONFIG_FIELDS = (
         section_key="telemetry_sources",
     ),
     ConfigFieldSpec(
+        "gpu_sensor",
+        "str",
+        "",
+        cli_flag="--gpu-sensor",
+        label="GPU Sensor",
+        hint="Optional. Leave blank for auto GPU detection, or choose a detected GPU source below.",
+        section_key="telemetry_sources",
+        input_id="gpuSensorInput",
+        chip_id="gpuSensorChip",
+    ),
+    ConfigFieldSpec(
         "fan_sensor",
         "str",
         "",
@@ -132,6 +147,16 @@ HOST_SETUP_CHOICES = (
         refresh_button_label="Refresh CPU Temp Sensors",
         result_id="cpuTempSensorResult",
         buttons=(SetupActionSpec("useCpuTempSensorBtn", "Use Sensor"),),
+    ),
+    SetupChoiceSpec(
+        label="Detected GPU Sensors",
+        section_key="telemetry_sources",
+        select_id="gpuSensorSelect",
+        placeholder="(click Refresh GPU Sensors)",
+        refresh_button_id="refreshGpuSensorBtn",
+        refresh_button_label="Refresh GPU Sensors",
+        result_id="gpuSensorResult",
+        buttons=(SetupActionSpec("useGpuSensorBtn", "Use Sensor"),),
     ),
     SetupChoiceSpec(
         label="Detected Fan Sensors",
@@ -344,8 +369,30 @@ HOST_PREVIEW_PAGES = (
         render_kind="home",
         title="HOME",
         footer="HOME",
+        render_data={
+            "buttons_id": "espHomeNavButtons",
+            "center_icon_class": "mdi-database-outline",
+        },
         tab_label="Home",
         tab_icon_class="mdi-home-outline",
+        nav_left="home_2",
+        nav_right="home_2",
+    ),
+    PreviewPageSpec(
+        page_id="home_2",
+        dom_id="espPageHome2",
+        preview_order=0,
+        render_kind="home",
+        title="HOME 2",
+        footer="HOME 2",
+        render_data={
+            "buttons_id": "espHome2NavButtons",
+            "center_icon_class": "mdi-database-outline",
+        },
+        tab_label="Home 2",
+        tab_icon_class="mdi-view-grid-outline",
+        nav_left="home",
+        nav_right="home",
     ),
     PreviewPageSpec(
         page_id="settings_1",
@@ -419,6 +466,8 @@ HOST_PREVIEW_PAGES = (
         home_button_position="bl",
         home_button_title="Info",
         home_button_icon_class="mdi-information-outline",
+        home_button_long_target_page="sabnzbd",
+        homeassistant_home_button_long_target_page="activity",
     ),
     PreviewPageSpec(
         page_id="info_2",
@@ -602,9 +651,9 @@ def _cache(state: Any) -> Dict[str, Any]:
                 "disk_usage_pct": 0.0,
                 "fan_rpm": 0.0,
                 "fan_available": False,
-                "gpu_temp_c": 0.0,
-                "gpu_util_pct": 0.0,
-                "gpu_mem_pct": 0.0,
+                "gpu_temp_c": None,
+                "gpu_util_pct": None,
+                "gpu_mem_pct": None,
                 "gpu_available": False,
                 "gpu_enabled": True,
                 "rx_kbps": 0.0,
@@ -613,6 +662,9 @@ def _cache(state: Any) -> Dict[str, Any]:
                 "disk_w_kbs": 0.0,
                 "active_iface": "",
                 "active_disk": "",
+                "active_cpu_temp_sensor": "",
+                "active_gpu_sensor": "",
+                "active_fan_sensor": "",
             },
             "last_refresh_ts": 0.0,
             "last_success_ts": 0.0,
@@ -632,6 +684,7 @@ def cfg_to_agent_args(cfg: Dict[str, Any], clean: CleanerSet) -> list[str]:
         ("disk_device", "--disk-device"),
         ("disk_temp_device", "--disk-temp-device"),
         ("cpu_temp_sensor", "--cpu-temp-sensor"),
+        ("gpu_sensor", "--gpu-sensor"),
         ("fan_sensor", "--fan-sensor"),
     ):
         value = clean.clean_str(cfg.get(key), "")
@@ -645,40 +698,63 @@ def cfg_to_agent_args(cfg: Dict[str, Any], clean: CleanerSet) -> list[str]:
 def poll(ctx: PollContext) -> Dict[str, Any]:
     cache = _cache(ctx.state)
     state = ctx.state
+    profile = normalize_poll_profile(getattr(ctx.args, "poll_profile", "standard"))
+    disk_temp_refresh = profile_scaled_interval(
+        DISK_TEMP_REFRESH_SECONDS,
+        profile=profile,
+        bucket=POLL_BUCKET_SLOW,
+        floor=5.0,
+    )
+    disk_usage_refresh = profile_scaled_interval(
+        DISK_USAGE_REFRESH_SECONDS,
+        profile=profile,
+        bucket=POLL_BUCKET_SLOW,
+        floor=5.0,
+    )
+    slow_sensor_refresh = profile_scaled_interval(
+        SLOW_SENSOR_REFRESH_SECONDS,
+        profile=profile,
+        bucket=POLL_BUCKET_SLOW,
+        floor=5.0,
+    )
     try:
         cpu_pct, state.cpu_prev_total, state.cpu_prev_idle = get_cpu_percent(state.cpu_prev_total, state.cpu_prev_idle)
         mem_pct = get_mem_percent()
         uptime_s = get_uptime_seconds()
-        cpu_temp_sample = get_cpu_temp_c(getattr(ctx.args, "cpu_temp_sensor", None))
+        cpu_temp_sample, active_cpu_temp_sensor = get_cpu_temp_reading(getattr(ctx.args, "cpu_temp_sensor", None))
         cpu_temp_available = cpu_temp_sample is not None
         cpu_temp_c = float(cpu_temp_sample or 0.0)
+        state.active_cpu_temp_sensor = str(active_cpu_temp_sensor or "")
 
-        if (ctx.now - float(getattr(state, "last_disk_temp_ts", 0.0) or 0.0)) >= DISK_TEMP_REFRESH_SECONDS:
+        if (ctx.now - float(getattr(state, "last_disk_temp_ts", 0.0) or 0.0)) >= disk_temp_refresh:
             disk_temp_sample = get_disk_temp_c(ctx.args.timeout, ctx.args.disk_temp_device or ctx.args.disk_device)
             state.disk_temp_c = float(disk_temp_sample or 0.0)
             state.disk_temp_available = disk_temp_sample is not None
             state.last_disk_temp_ts = ctx.now
 
-        if (ctx.now - float(getattr(state, "last_disk_usage_ts", 0.0) or 0.0)) >= DISK_USAGE_REFRESH_SECONDS:
+        if (ctx.now - float(getattr(state, "last_disk_usage_ts", 0.0) or 0.0)) >= disk_usage_refresh:
             state.disk_usage_pct = get_disk_usage_pct(ctx.args.disk_device, state.active_disk)
             state.last_disk_usage_ts = ctx.now
 
         gpu_enabled = not bool(getattr(ctx.args, "disable_gpu_polling", False))
-        if (ctx.now - float(getattr(state, "last_slow_sensor_ts", 0.0) or 0.0)) >= SLOW_SENSOR_REFRESH_SECONDS:
-            fan_rpm_sample = get_fan_rpm(getattr(ctx.args, "fan_sensor", None))
+        if (ctx.now - float(getattr(state, "last_slow_sensor_ts", 0.0) or 0.0)) >= slow_sensor_refresh:
+            fan_rpm_sample, active_fan_sensor = get_fan_rpm_reading(getattr(ctx.args, "fan_sensor", None))
             state.fan_rpm = float(fan_rpm_sample or 0.0)
             state.fan_available = fan_rpm_sample is not None
+            state.active_fan_sensor = str(active_fan_sensor or "")
             if gpu_enabled:
-                gpu = get_gpu_metrics(ctx.args.timeout)
-                state.gpu_temp_c = float(gpu.get("temp_c", 0.0) or 0.0)
-                state.gpu_util_pct = float(gpu.get("util_pct", 0.0) or 0.0)
-                state.gpu_mem_pct = float(gpu.get("mem_pct", 0.0) or 0.0)
+                gpu = get_gpu_metrics(ctx.args.timeout, getattr(ctx.args, "gpu_sensor", None))
+                state.gpu_temp_c = safe_float(gpu.get("temp_c"), None)
+                state.gpu_util_pct = safe_float(gpu.get("util_pct"), None)
+                state.gpu_mem_pct = safe_float(gpu.get("mem_pct"), None)
                 state.gpu_available = bool(gpu.get("available", False))
+                state.active_gpu_sensor = str(gpu.get("source") or "")
             else:
-                state.gpu_temp_c = 0.0
-                state.gpu_util_pct = 0.0
-                state.gpu_mem_pct = 0.0
+                state.gpu_temp_c = None
+                state.gpu_util_pct = None
+                state.gpu_mem_pct = None
                 state.gpu_available = False
+                state.active_gpu_sensor = ""
             state.last_slow_sensor_ts = ctx.now
 
         rx_bytes, tx_bytes, state.active_iface = get_net_bytes_local(ctx.args.iface, state.active_iface)
@@ -715,9 +791,9 @@ def poll(ctx: PollContext) -> Dict[str, Any]:
             "disk_usage_pct": float(getattr(state, "disk_usage_pct", 0.0) or 0.0),
             "fan_rpm": float(getattr(state, "fan_rpm", 0.0) or 0.0),
             "fan_available": bool(getattr(state, "fan_available", False)),
-            "gpu_temp_c": float(getattr(state, "gpu_temp_c", 0.0) or 0.0),
-            "gpu_util_pct": float(getattr(state, "gpu_util_pct", 0.0) or 0.0),
-            "gpu_mem_pct": float(getattr(state, "gpu_mem_pct", 0.0) or 0.0),
+            "gpu_temp_c": safe_float(getattr(state, "gpu_temp_c", None), None),
+            "gpu_util_pct": safe_float(getattr(state, "gpu_util_pct", None), None),
+            "gpu_mem_pct": safe_float(getattr(state, "gpu_mem_pct", None), None),
             "gpu_available": bool(getattr(state, "gpu_available", False)),
             "gpu_enabled": bool(gpu_enabled),
             "rx_kbps": float(rx_kbps),
@@ -726,6 +802,9 @@ def poll(ctx: PollContext) -> Dict[str, Any]:
             "disk_w_kbs": float(disk_w_kbs),
             "active_iface": str(state.active_iface or ""),
             "active_disk": str(state.active_disk or ""),
+            "active_cpu_temp_sensor": str(getattr(state, "active_cpu_temp_sensor", "") or ""),
+            "active_gpu_sensor": str(getattr(state, "active_gpu_sensor", "") or ""),
+            "active_fan_sensor": str(getattr(state, "active_fan_sensor", "") or ""),
         }
         cache["metrics"] = metrics
         cache["available"] = True

@@ -1,0 +1,341 @@
+esphome:
+  name: host-key
+  friendly_name: Host-Key
+  build_path: build/host-key-packaged
+  min_version: 2025.12.0
+  name_add_mac_suffix: false
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          const char *reset_reason = "UNKNOWN";
+          switch (esp_reset_reason()) {
+            case ESP_RST_UNKNOWN:   reset_reason = "UNKNOWN"; break;
+            case ESP_RST_POWERON:   reset_reason = "POWERON"; break;
+            case ESP_RST_EXT:       reset_reason = "EXT"; break;
+            case ESP_RST_SW:        reset_reason = "SW"; break;
+            case ESP_RST_PANIC:     reset_reason = "PANIC"; break;
+            case ESP_RST_INT_WDT:   reset_reason = "INT_WDT"; break;
+            case ESP_RST_TASK_WDT:  reset_reason = "TASK_WDT"; break;
+            case ESP_RST_WDT:       reset_reason = "WDT"; break;
+            case ESP_RST_DEEPSLEEP: reset_reason = "DEEPSLEEP"; break;
+            case ESP_RST_BROWNOUT:  reset_reason = "BROWNOUT"; break;
+            case ESP_RST_SDIO:      reset_reason = "SDIO"; break;
+            case ESP_RST_USB:       reset_reason = "USB"; break;
+            case ESP_RST_JTAG:      reset_reason = "JTAG"; break;
+            case ESP_RST_EFUSE:     reset_reason = "EFUSE"; break;
+            case ESP_RST_PWR_GLITCH: reset_reason = "PWR_GLITCH"; break;
+            case ESP_RST_CPU_LOCKUP: reset_reason = "CPU_LOCKUP"; break;
+            default: break;
+          }
+          id(esp_boot_reset_reason) = reset_reason;
+          ESP_LOGI("boot", "Reset reason: %s (%d)", reset_reason, (int) esp_reset_reason());
+          id(esp_boot_announce_id) = (uint32_t) esp_random();
+          id(esp_boot_announce_attempts_left) = 30;
+          id(esp_boot_announce_pending) = true;
+      - delay: 750ms
+      - script.execute: notify_host_display_wake
+      - delay: 150ms
+      - script.execute: notify_host_display_wake
+esp32:
+  variant: esp32s3
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+psram:
+  mode: octal
+  speed: 80MHz
+logger:
+  level: INFO
+  baud_rate: 0
+  logs:
+    component: WARN
+    usb_cdc_data: INFO
+api:
+  encryption:
+    key: !secret esp_host_bridge_api_key
+  reboot_timeout: 0s
+ota:
+  - platform: esphome
+    id: ota_esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  output_power: 8.5
+  fast_connect: false
+  power_save_mode: NONE
+  reboot_timeout: 0s
+  on_connect:
+    - lambda: |-
+        id(esp_wifi_connected) = true;
+    - delay: 750ms
+    - script.execute: notify_host_wifi_status
+  on_disconnect:
+    - lambda: |-
+        id(esp_wifi_connected) = false;
+    - script.execute: notify_host_wifi_status
+tinyusb:
+usb_cdc_acm:
+  id: usb_cdc
+  rx_buffer_size: 2048
+  tx_buffer_size: 1024
+  interfaces:
+    - id: usb_cdc_data
+http_request:
+  verify_ssl: false
+  timeout: 5s
+  useragent: esp-host-bridge-device
+substitutions:
+  SS_W: "456"
+  SS_H: "280"
+  SS_X_OFFSET: "0"
+  SS_Y_OFFSET: "0"
+  UI_W: "456"
+  UI_H: "280"
+  HOME_TILE_W: "226"
+  HOME_TILE_H: "138"
+  INFO_FRAME_W: "392"
+  INFO_CARD_W: "386"
+  INFO_CARD_H: "224"
+  INFO_CHART_BOX_W: "347"
+  INFO_CHART_BOX_H: "118"
+  INFO_CHART_CANVAS_W: "342"
+  INFO_CHART_CANVAS_H: "114"
+  MODAL_CLOSE_SIZE: "48"
+  MODAL_TEXT_W: "340"
+  MODAL_BODY_H: "96"
+  MODAL_ACTION_BTN_W: "118"
+  MODAL_ACTION_BTN_H: "44"
+  DISPLAY_CFG_VERSION: "V2"
+  PAGE_HOME: "0"
+  PAGE_DOCKER: "1"
+  PAGE_SETTINGS_1: "2"
+  PAGE_SETTINGS_2: "3"
+  PAGE_NETWORK: "4"
+  PAGE_SYSTEM: "5"
+  PAGE_CPU_TEMP: "6"
+  PAGE_DISK_TEMP: "7"
+  PAGE_DISK_USAGE: "8"
+  PAGE_GPU: "9"
+  PAGE_UPTIME: "10"
+  PAGE_HOST_NAME: "11"
+  PAGE_VMS: "12"
+  PAGE_SABNZBD: "13"
+  PAGE_PLEX: "14"
+  PAGE_JELLYFIN: "15"
+  PAGE_HOME_2: "16"
+  PAGE_PIHOLE: "17"
+  PAGE_PIHOLE_CTRL_1: "18"
+  PAGE_PIHOLE_CTRL_2: "19"
+number:
+  - platform: template
+    name: "Screen Brightness"
+    id: screen_brightness
+    min_value: 0
+    max_value: 255
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 255
+    set_action:
+      - lambda: |-
+          if (!id(ss_active) && !id(display_sleeping)) {
+            id(my_display).set_brightness((uint8_t)x);
+          }
+
+  - platform: template
+    name: "Screensaver Timeout (s)"
+    id: ss_timeout_seconds
+    min_value: 10
+    max_value: 3600
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 300
+
+  - platform: template
+    name: "Display Sleep Timeout (s)"
+    id: idle_pause_timeout_seconds
+    min_value: 30
+    max_value: 7200
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 600
+
+  - platform: template
+    name: "Particle Period (ms)"
+    id: ss_period_ms
+    internal: true
+    min_value: 1000
+    max_value: 12000
+    step: 50
+    optimistic: true
+    restore_value: false
+    initial_value: 3500
+
+  - platform: template
+    name: "Particle Count"
+    id: ss_particles_count
+    internal: true
+    min_value: 10
+    max_value: 500
+    step: 1
+    optimistic: true
+    restore_value: false
+    initial_value: 180
+
+font:
+  - file: "fonts/Arimo-Regular.ttf"
+    id: arimo
+    size: 20
+  - file: "fonts/Arimo-Regular.ttf"
+    id: arimo_16
+    size: 16
+  - file: "fonts/Arimo-Regular.ttf"
+    id: arimo_14
+    size: 14
+  - file: "fonts/Arimo-Regular.ttf"
+    id: arimo_25
+    size: 25
+  - file: "fonts/Arimo-Regular.ttf"
+    id: arimo_34
+    size: 34
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_60
+    size: 60
+    bpp: 4
+    glyphs: ["󰢻", "󰡨", "󰍺", "󱱪", "󰇚", "󰚺", "󰼂", "󰷱"]                   # mdi-cog-outline, mdi-docker, mdi-monitor-multiple, mdi-information-slab-circle-outline, mdi-download, mdi-plex, mdi-jellyfish-outline, mdi-pi-hole
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_68_docker
+    size: 68
+    bpp: 4
+    glyphs: ["󰡨"]                   # mdi-docker
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_22_docker
+    size: 22
+    bpp: 4
+    glyphs: ["󰡨"]                   # mdi-docker
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_32_docker
+    size: 32
+    bpp: 4
+    glyphs: ["󰡨"]                   # mdi-docker
+  - file: "fonts/MaterialIcons-Regular.ttf"
+    id: mi_60
+    size: 60
+    bpp: 4
+    glyphs: ["", ""]           # settings_ethernet, storage
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_24_vms
+    size: 24
+    bpp: 4
+    glyphs: ["󰍺"]                   # mdi-monitor-multiple
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_32_vms
+    size: 32
+    bpp: 4
+    glyphs: ["󰍺"]                   # mdi-monitor-multiple
+i2c:
+  - id: bus_a
+    sda: GPIO47
+    scl: GPIO48
+    frequency: 100kHz
+    scan: true
+spi:
+  id: display_qspi
+  type: quad
+  clk_pin: 10
+  data_pins: [11, 12, 13, 14]
+touchscreen:
+  platform: ft63x6
+  i2c_id: bus_a
+  id: touch
+  transform:
+    swap_xy: true
+    mirror_x: false
+    mirror_y: true
+  calibration:
+    y_min: 0
+    y_max: 279
+    x_min: 0
+    x_max: 455
+  on_touch:
+    - lambda: |-
+        id(ss_last_interaction_ms) = millis();
+        if (!id(hints_dismissed)) {
+          id(hints_dismissed) = true;
+          auto hide = [](lv_obj_t *o) { if (o != nullptr) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); };
+          hide(id(docker_hint_label));
+          hide(id(vms_hint_label));
+          hide(id(settings_1_hint_label));
+          hide(id(settings_2_hint_label));
+          hide(id(sys_hint_label));
+          hide(id(cpu_temp_hint_label));
+          hide(id(disk_temp_hint_label));
+          hide(id(disk_usage_hint_label));
+          hide(id(gpu_hint_label));
+          hide(id(uptime_hint_label));
+          hide(id(host_name_hint_label));
+          hide(id(info_net_hint_label));
+        }
+    - if:
+        condition: lvgl.is_paused
+        then:
+          - lambda: |-
+              const uint32_t now = millis();
+              const uint32_t window_ms = 700U;
+
+              if (id(sleep_wake_tap_count) == 0 ||
+                  (uint32_t)(now - id(sleep_wake_first_tap_ms)) > window_ms) {
+                id(sleep_wake_tap_count) = 1;
+                id(sleep_wake_first_tap_ms) = now;
+                return;
+              }
+
+              id(sleep_wake_tap_count) = 0;
+              id(sleep_wake_first_tap_ms) = 0U;
+              id(display_sleeping) = false;
+              id(ss_active) = false;
+              id(ss_need_clear) = true;
+              int br = (int)id(screen_brightness).state;
+              if (br < 0) br = 0;
+              if (br > 255) br = 255;
+              id(my_display).set_brightness((uint8_t)br);
+              id(host_offline_grace_until_ms) = now + 8000U;
+          - if:
+              condition:
+                lambda: 'return !id(display_sleeping);'
+              then:
+                - script.execute: notify_host_display_wake
+                - script.execute: notify_host_wifi_status
+                - lvgl.resume
+                - script.execute: restore_last_page
+display:
+  - platform: qspi_dbi
+    id: my_display
+    model: AXS15231
+    cs_pin: 9
+    reset_pin: 21
+    update_interval: never
+    dimensions:
+      width: 280
+      height: 456
+      offset_width: 20
+      offset_height: 0
+    rotation: 90
+    data_rate: 40MHz
+    color_order: rgb
+    draw_from_origin: false
+
+    init_sequence:
+      - [0x11]
+      - [0xFE, 0x00]
+      - [0xC4, 0x80]
+      - [0x3A, 0x55]
+      - [0x53, 0x20]
+      - [0x63, 0xFF]
+      - [0x29]
+      - [0x51, 0xD0]
+      - [0x58, 0x00]

@@ -1,0 +1,3 @@
+lvgl:
+  displays:
+    - my_display

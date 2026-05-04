@@ -1,0 +1,43 @@
+script:
+  - id: notify_host_display_sleep
+    then:
+      - lambda: |-
+          static const char msg[] = "CMD=display_sleep\n";
+          id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(msg), sizeof(msg) - 1U);
+
+  - id: notify_host_display_wake
+    then:
+      - lambda: |-
+          static const char msg[] = "CMD=display_wake\n";
+          id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(msg), sizeof(msg) - 1U);
+
+  - id: notify_host_wifi_status
+    then:
+      - lambda: |-
+          auto sanitize = [](std::string value) -> std::string {
+            for (char &ch : value) {
+              if (ch == ',' || ch == '\r' || ch == '\n') ch = '_';
+            }
+            return value;
+          };
+          const bool connected = id(esp_wifi_connected);
+          if (!connected) {
+            static const char msg[] = "ESP=WIFI,STATE=DISCONNECTED\n";
+            id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(msg), sizeof(msg) - 1U);
+            return;
+          }
+          const std::string ssid = sanitize(id(esp_wifi_ssid).state.c_str());
+          const std::string ip = sanitize(id(esp_wifi_ip_address).state.c_str());
+          const float rssi_f = id(esp_wifi_rssi_dbm).state;
+          const bool have_rssi = (rssi_f == rssi_f) && rssi_f > -200.0f && rssi_f < 1.0f;
+          char buf[192];
+          if (have_rssi) {
+            const int rssi = (int)(rssi_f >= 0.0f ? (rssi_f + 0.5f) : (rssi_f - 0.5f));
+            snprintf(buf, sizeof(buf), "ESP=WIFI,STATE=CONNECTED,RSSI=%d,IP=%s,SSID=%s\n",
+                     rssi, ip.empty() ? "-" : ip.c_str(), ssid.empty() ? "-" : ssid.c_str());
+          } else {
+            snprintf(buf, sizeof(buf), "ESP=WIFI,STATE=CONNECTED,IP=%s,SSID=%s\n",
+                     ip.empty() ? "-" : ip.c_str(), ssid.empty() ? "-" : ssid.c_str());
+          }
+          id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(buf), strlen(buf));
+

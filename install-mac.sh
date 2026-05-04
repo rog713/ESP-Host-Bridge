@@ -8,7 +8,7 @@ else
   DRY_RUN="${ESP_HOST_BRIDGE_DRY_RUN:-0}"
 fi
 
-APP_NAME="ESP Host Bridge"
+APP_NAME="Host Bridge"
 SERVICE_NAME="esp-host-bridge"
 LAUNCH_AGENT_LABEL="com.rog713.esp-host-bridge"
 INSTALL_DIR="${ESP_HOST_BRIDGE_INSTALL_DIR:-$HOME/Applications/esp-host-bridge}"
@@ -97,7 +97,7 @@ write_launch_agent() {
   <string>${LAUNCH_AGENT_LABEL}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>${VENV_DIR}/bin/esp-host-bridge-mac</string>
+    <string>${VENV_DIR}/bin/esp-host-bridge</string>
     <string>webui</string>
   </array>
   <key>EnvironmentVariables</key>
@@ -130,18 +130,18 @@ load_launch_agent() {
     log "writing LaunchAgent ${PLIST_PATH}"
     printf '[dry-run] write %s\n' "${PLIST_PATH}"
     write_launch_agent
+    printf '[dry-run] launchctl enable %s/%s\n' "${domain}" "${LAUNCH_AGENT_LABEL}"
     printf '[dry-run] launchctl bootout %s %s || true\n' "${domain}" "${PLIST_PATH}"
     printf '[dry-run] launchctl bootstrap %s %s\n' "${domain}" "${PLIST_PATH}"
-    printf '[dry-run] launchctl enable %s/%s\n' "${domain}" "${LAUNCH_AGENT_LABEL}"
     printf '[dry-run] launchctl kickstart -k %s/%s\n' "${domain}" "${LAUNCH_AGENT_LABEL}"
     return 0
   fi
 
   ensure_dir "${PLIST_DIR}"
   write_launch_agent > "${PLIST_PATH}"
+  launchctl enable "${domain}/${LAUNCH_AGENT_LABEL}" >/dev/null 2>&1 || true
   launchctl bootout "${domain}" "${PLIST_PATH}" >/dev/null 2>&1 || true
   launchctl bootstrap "${domain}" "${PLIST_PATH}"
-  launchctl enable "${domain}/${LAUNCH_AGENT_LABEL}" >/dev/null 2>&1 || true
   launchctl kickstart -k "${domain}/${LAUNCH_AGENT_LABEL}" >/dev/null 2>&1 || true
 }
 
@@ -185,8 +185,12 @@ SOURCE_PATH="$(prepare_source_tree)"
 if [[ "${DRY_RUN}" != "1" ]]; then
   find "${SRC_DIR}" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
   cp -a "${SOURCE_PATH}/." "${SRC_DIR}/"
+  find "${SRC_DIR}" -maxdepth 1 -name '*.egg-info' -exec rm -rf {} +
+  rm -rf "${SRC_DIR}/build"
 else
   printf '[dry-run] find %s -mindepth 1 -maxdepth 1 -exec rm -rf {} + && cp -a %s/. %s/\n' "${SRC_DIR}" "${SOURCE_PATH}" "${SRC_DIR}"
+  printf '[dry-run] find %s -maxdepth 1 -name %q -exec rm -rf {} +\n' "${SRC_DIR}" '*.egg-info'
+  printf '[dry-run] rm -rf %s\n' "${SRC_DIR}/build"
 fi
 
 if [[ ! -x "${VENV_DIR}/bin/python3" ]]; then
@@ -207,5 +211,5 @@ fi
 
 log "install complete"
 log "config path: ${CONFIG_PATH}"
-log "start manually with: ${VENV_DIR}/bin/esp-host-bridge-mac webui"
+log "start manually with: ${VENV_DIR}/bin/esp-host-bridge webui"
 log "open: http://127.0.0.1:${WEBUI_PORT}"

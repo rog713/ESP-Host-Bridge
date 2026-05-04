@@ -2,21 +2,33 @@ from __future__ import annotations
 
 import http.client
 import logging
+import os
+import re
 import socket
 import urllib.parse
 from typing import Any, Dict
 
 from ..metrics import (
+    _run_command_capture,
     docker_summary_counts,
     get_docker_containers_from_engine,
     get_home_assistant_addons,
     normalize_docker_data,
 )
+from ..poll_profiles import (
+    POLL_BUCKET_FAST,
+    POLL_BUCKET_MEDIUM,
+    normalize_poll_profile,
+    profile_scaled_interval,
+    resolve_profile_interval,
+)
+from ..zimaos_api import set_zimaos_compose_app_status
 from .base import (
     CleanerSet,
     CommandContext,
     CommandSpec,
     ConfigFieldSpec,
+    DISPLAY_SLEEP_POLL_MULTIPLIER,
     DashboardCardSpec,
     DashboardDetailSpec,
     DashboardGroupSpec,
@@ -24,9 +36,15 @@ from .base import (
     PollContext,
     PreviewCardSpec,
     PreviewPageSpec,
+    SetupActionSpec,
+    SetupChoiceSpec,
+    poll_due_for_view,
+    record_poll_failure,
+    record_poll_success,
 )
 
 DOCKER_WARN_INTERVAL_SECONDS = 30.0
+DOCKER_ACTIVE_POLL_INTERVAL_SECONDS = 2.5
 DOCKER_DEFAULT_COUNTS = {"running": 0, "stopped": 0, "unhealthy": 0}
 
 DOCKER_CONFIG_FIELDS = (
@@ -49,6 +67,7 @@ DOCKER_CONFIG_FIELDS = (
         label="Docker Socket",
         hint="Only used when Docker polling is enabled.",
         section_key="docker",
+        input_id="dockerSocketInput",
         homeassistant_label="Add-on Source",
         homeassistant_hint="Home Assistant app mode reads add-ons from the Supervisor API. This value is ignored.",
         homeassistant_value="Home Assistant Supervisor API",
@@ -57,14 +76,29 @@ DOCKER_CONFIG_FIELDS = (
     ConfigFieldSpec(
         "docker_interval",
         "float",
-        2.0,
+        5.0,
         cli_flag="--docker-interval",
         label="Docker Poll Interval (s)",
-        hint="Set to <code>0</code> to disable Docker polling entirely. <code>2</code> is a good default on low-power hosts.",
+        hint="Set to <code>0</code> to disable Docker polling entirely. <code>5</code> is a safer default for background workload polling.",
         section_key="docker",
         input_step="0.1",
         homeassistant_label="Add-on Poll Interval (s)",
         homeassistant_hint="How often the Supervisor add-on list is refreshed. Set to <code>0</code> to disable add-on polling.",
+    ),
+)
+
+DOCKER_SETUP_CHOICES = (
+    SetupChoiceSpec(
+        label="Detected Docker Sockets",
+        section_key="docker",
+        select_id="dockerSocketSelect",
+        placeholder="(click Refresh Docker Sockets)",
+        refresh_button_id="refreshDockerSocketBtn",
+        refresh_button_label="Refresh Docker Sockets",
+        result_id="dockerSocketResult",
+        buttons=(SetupActionSpec("useDockerSocketBtn", "Use Socket"),),
+        hint="Detected local Docker engine sockets such as Docker Desktop, OrbStack, or Colima.",
+        homeassistant_hidden=True,
     ),
 )
 
@@ -311,24 +345,163 @@ def _cache(state: Any) -> Dict[str, Any]:
     return cached
 
 
+def _prefer_unraid_source(ctx: PollContext) -> bool:
+    return (
+        str(os.environ.get("ESP_HOST_BRIDGE_PLATFORM_MODE", "") or "").strip().lower() == "unraid"
+        and not ctx.homeassistant_mode
+        and bool(getattr(ctx.args, "enable_unraid_api", False))
+    )
+
+
+def _prefer_zimaos_source(ctx: PollContext) -> bool:
+    return (
+        str(os.environ.get("ESP_HOST_BRIDGE_PLATFORM_MODE", "") or "").strip().lower() == "zimaos"
+        and not ctx.homeassistant_mode
+        and bool(getattr(ctx.args, "enable_zimaos_api", False))
+    )
+
+
+def _prefer_zimaos_control(ctx: CommandContext) -> bool:
+    return (
+        str(os.environ.get("ESP_HOST_BRIDGE_PLATFORM_MODE", "") or "").strip().lower() == "zimaos"
+        and not ctx.homeassistant_mode
+        and bool(getattr(ctx.args, "enable_zimaos_api", False))
+    )
+
+
+def _unraid_cache(state: Any) -> Dict[str, Any]:
+    integration_cache = getattr(state, "integration_cache", None)
+    if not isinstance(integration_cache, dict):
+        return {}
+    cached = integration_cache.get("unraid")
+    return cached if isinstance(cached, dict) else {}
+
+
+def _zimaos_cache(state: Any) -> Dict[str, Any]:
+    integration_cache = getattr(state, "integration_cache", None)
+    if not isinstance(integration_cache, dict):
+        return {}
+    cached = integration_cache.get("zimaos")
+    return cached if isinstance(cached, dict) else {}
+
+
+def _target_token(value: Any) -> str:
+    text = str(value or "").strip().lower()
+    if not text:
+        return ""
+    return re.sub(r"[^a-z0-9]+", "", text)
+
+
+def _resolve_zimaos_app_target(target: str, ctx: CommandContext) -> str:
+    text = str(target or "").strip()
+    if not text:
+        return ""
+    items = list(_zimaos_cache(ctx.state).get("apps_items") or [])
+    if not items:
+        return text
+    target_l = text.lower()
+    target_token = _target_token(text)
+    matches: list[str] = []
+    for row in items:
+        if not isinstance(row, dict):
+            continue
+        app_id = str(row.get("id") or "").strip()
+        display = str(row.get("name") or "").strip()
+        raw_names = row.get("Names")
+        candidates = [display, app_id]
+        if isinstance(raw_names, list):
+            candidates.extend(str(name or "").lstrip("/") for name in raw_names)
+        elif raw_names:
+            candidates.append(str(raw_names).lstrip("/"))
+        if any(candidate and candidate.lower() == target_l for candidate in candidates):
+            if app_id:
+                return app_id
+        if any(candidate and candidate.lower().startswith(target_l) for candidate in candidates):
+            matches.append(app_id or text)
+            continue
+        if target_token and any(candidate and _target_token(candidate) == target_token for candidate in candidates):
+            matches.append(app_id or text)
+            continue
+        if target_token and any(candidate and _target_token(candidate).startswith(target_token) for candidate in candidates):
+            matches.append(app_id or text)
+    matches = [value for value in dict.fromkeys(matches) if value]
+    return matches[0] if len(matches) == 1 else text
+
+
+def _docker_cli_names(timeout: float) -> list[str]:
+    try:
+        proc = _run_command_capture(["sudo", "-n", "docker", "ps", "-a", "--format", "{{.Names}}"], timeout)
+    except Exception:
+        return []
+    if proc.returncode != 0:
+        return []
+    return [str(line or "").strip() for line in str(proc.stdout or "").splitlines() if str(line or "").strip()]
+
+
+def _resolve_actual_docker_name(target: str, timeout: float) -> str:
+    text = str(target or "").strip()
+    if not text:
+        return ""
+    names = _docker_cli_names(timeout)
+    if not names:
+        return text
+    target_l = text.lower()
+    target_token = _target_token(text)
+    exact = [name for name in names if name.lower() == target_l]
+    if len(exact) == 1:
+        return exact[0]
+    if target_token:
+        normalized = [name for name in names if _target_token(name) == target_token]
+        if len(normalized) == 1:
+            return normalized[0]
+    prefix = [name for name in names if name.lower().startswith(target_l)]
+    if len(prefix) == 1:
+        return prefix[0]
+    if target_token:
+        normalized_prefix = [name for name in names if _target_token(name).startswith(target_token)]
+        if len(normalized_prefix) == 1:
+            return normalized_prefix[0]
+    return text
+
+
+def _zimaos_cache_ready(cache: Dict[str, Any]) -> bool:
+    return bool(cache) and cache.get("api_ok") is True and float(cache.get("last_success_ts") or 0.0) > 0.0
+
+
 def validate_cfg(cfg: Dict[str, Any], clean: CleanerSet) -> list[str]:
     errors: list[str] = []
     interval = clean.clean_float(cfg.get("docker_interval"), 0.0)
     enabled = clean.clean_bool(cfg.get("docker_polling_enabled"), True)
+    zimaos_mode = str(os.environ.get("ESP_HOST_BRIDGE_PLATFORM_MODE", "") or "").strip().lower() == "zimaos"
+    zimaos_api_enabled = clean.clean_bool(cfg.get("zimaos_api_enabled"), False)
     if interval < 0.0:
         errors.append("docker_interval must be >= 0")
-    if enabled and interval > 0.0 and not clean.clean_str(cfg.get("docker_socket"), ""):
+    if enabled and interval > 0.0 and not (zimaos_mode and zimaos_api_enabled) and not clean.clean_str(cfg.get("docker_socket"), ""):
         errors.append("docker_socket is required when docker polling is enabled")
     return errors
 
 
 def cfg_to_agent_args(cfg: Dict[str, Any], clean: CleanerSet) -> list[str]:
+    zimaos_mode = str(os.environ.get("ESP_HOST_BRIDGE_PLATFORM_MODE", "") or "").strip().lower() == "zimaos"
+    zimaos_api_enabled = clean.clean_bool(cfg.get("zimaos_api_enabled"), False)
+    profile = normalize_poll_profile(cfg.get("poll_profile"))
     argv = [
-        "--docker-socket",
-        clean.clean_str(cfg.get("docker_socket"), "/var/run/docker.sock"),
         "--docker-interval",
-        str(clean.clean_float(cfg.get("docker_interval"), 2.0)),
+        str(
+            resolve_profile_interval(
+                clean.clean_float(cfg.get("docker_interval"), 5.0),
+                default_interval=5.0,
+                profile=profile,
+                bucket=POLL_BUCKET_MEDIUM,
+                floor=2.0,
+            )
+        ),
     ]
+    if not (zimaos_mode and zimaos_api_enabled):
+        argv += [
+            "--docker-socket",
+            clean.clean_str(cfg.get("docker_socket"), "/var/run/docker.sock"),
+        ]
     if not clean.clean_bool(cfg.get("docker_polling_enabled"), True):
         argv.append("--disable-docker-polling")
     return argv
@@ -337,10 +510,70 @@ def cfg_to_agent_args(cfg: Dict[str, Any], clean: CleanerSet) -> list[str]:
 def poll(ctx: PollContext) -> Dict[str, Any]:
     cache = _cache(ctx.state)
     enabled = not bool(getattr(ctx.args, "disable_docker_polling", False))
-    interval = max(0.0, float(getattr(ctx.args, "docker_interval", 2.0) or 0.0))
+    profile = normalize_poll_profile(getattr(ctx.args, "poll_profile", "standard"))
+    interval = max(
+        0.0,
+        float(
+            resolve_profile_interval(
+                getattr(ctx.args, "docker_interval", 5.0),
+                default_interval=5.0,
+                profile=profile,
+                bucket=POLL_BUCKET_MEDIUM,
+                floor=2.0,
+            )
+            or 0.0
+        ),
+    )
+    active_interval = profile_scaled_interval(
+        DOCKER_ACTIVE_POLL_INTERVAL_SECONDS,
+        profile=profile,
+        bucket=POLL_BUCKET_FAST,
+        floor=0.5,
+    )
+    prefer_unraid = _prefer_unraid_source(ctx)
+    prefer_zimaos = _prefer_zimaos_source(ctx)
 
-    if enabled and interval > 0.0 and (
-        not cache.get("last_refresh_ts") or (ctx.now - float(cache.get("last_refresh_ts") or 0.0)) >= interval
+    if enabled and prefer_zimaos and _zimaos_cache_ready(_zimaos_cache(ctx.state)):
+        zimaos = _zimaos_cache(ctx.state)
+        items = normalize_docker_data(list(zimaos.get("apps_items") or []))
+        counts = docker_summary_counts(items)
+        cache["items"] = items
+        cache["counts"] = counts
+        cache["api_ok"] = zimaos.get("api_ok")
+        cache["available"] = zimaos.get("available")
+        cache["last_refresh_ts"] = float(zimaos.get("last_refresh_ts") or 0.0)
+        cache["last_success_ts"] = float(zimaos.get("last_success_ts") or 0.0)
+        cache["last_error"] = str(zimaos.get("last_error") or "").strip()
+        cache["last_error_ts"] = float(zimaos.get("last_error_ts") or 0.0)
+    elif enabled and prefer_zimaos:
+        zimaos = _zimaos_cache(ctx.state)
+        cache["items"] = []
+        cache["counts"] = dict(DOCKER_DEFAULT_COUNTS)
+        cache["api_ok"] = zimaos.get("api_ok")
+        cache["available"] = zimaos.get("available")
+        cache["last_refresh_ts"] = float(zimaos.get("last_refresh_ts") or 0.0)
+        cache["last_success_ts"] = float(zimaos.get("last_success_ts") or 0.0)
+        cache["last_error"] = str(zimaos.get("last_error") or "").strip()
+        cache["last_error_ts"] = float(zimaos.get("last_error_ts") or 0.0)
+    elif enabled and prefer_unraid:
+        unraid = _unraid_cache(ctx.state)
+        items = normalize_docker_data(list(unraid.get("docker_items") or []))
+        counts = docker_summary_counts(items)
+        cache["items"] = items
+        cache["counts"] = counts
+        cache["api_ok"] = unraid.get("api_ok")
+        cache["available"] = unraid.get("available")
+        cache["last_refresh_ts"] = float(unraid.get("last_refresh_ts") or 0.0)
+        cache["last_success_ts"] = float(unraid.get("last_success_ts") or 0.0)
+        cache["last_error"] = str(unraid.get("last_error") or "").strip()
+        cache["last_error_ts"] = float(unraid.get("last_error_ts") or 0.0)
+    elif enabled and poll_due_for_view(
+        cache,
+        ctx,
+        base_interval=interval,
+        active_pages=("DOCKER",),
+        active_interval=active_interval,
+        sleep_throttle_multiplier=DISPLAY_SLEEP_POLL_MULTIPLIER,
     ):
         try:
             if ctx.homeassistant_mode:
@@ -349,15 +582,12 @@ def poll(ctx: PollContext) -> Dict[str, Any]:
                 items = get_docker_containers_from_engine(ctx.args.docker_socket, timeout=ctx.args.timeout)
             cache["api_ok"] = True if ctx.homeassistant_mode else None
             cache["available"] = True
-            cache["last_success_ts"] = ctx.now
-            cache["last_error"] = ""
-            cache["last_error_ts"] = 0.0
+            record_poll_success(cache, ctx.now)
         except Exception as exc:
             items = []
             cache["api_ok"] = False if ctx.homeassistant_mode else None
             cache["available"] = False
-            cache["last_error"] = str(exc).strip()[:200]
-            cache["last_error_ts"] = ctx.now
+            record_poll_failure(cache, ctx.now, exc)
             last_warn_ts = float(cache.get("last_warn_ts") or 0.0)
             if (ctx.now - last_warn_ts) >= DOCKER_WARN_INTERVAL_SECONDS:
                 if ctx.homeassistant_mode:
@@ -388,6 +618,7 @@ def poll(ctx: PollContext) -> Dict[str, Any]:
     last_success_ts = float(cache.get("last_success_ts") or 0.0)
     last_error_ts = float(cache.get("last_error_ts") or 0.0)
     last_error = str(cache.get("last_error") or "").strip()
+    zimaos_active = prefer_zimaos and _zimaos_cache_ready(_zimaos_cache(ctx.state))
     return {
         "enabled": enabled,
         "items": items,
@@ -398,7 +629,11 @@ def poll(ctx: PollContext) -> Dict[str, Any]:
             "integration_id": "docker",
             "enabled": enabled,
             "available": cache.get("available"),
-            "source": "home_assistant_supervisor" if ctx.homeassistant_mode else "docker_socket",
+            "source": (
+                "home_assistant_supervisor"
+                if ctx.homeassistant_mode
+                else "zimaos_api" if zimaos_active else "unraid_graphql" if prefer_unraid else "docker_socket"
+            ),
             "last_refresh_ts": last_refresh_ts or None,
             "last_success_ts": last_success_ts or None,
             "last_error": last_error or None,
@@ -446,6 +681,40 @@ def _execute_docker_command(cmd: str, socket_path: str, timeout: float) -> bool:
             )
     except Exception as exc:
         logging.warning("docker %s failed for %s via %s (%s)", action, target, socket_path, exc)
+    return True
+
+
+def _execute_docker_command_via_cli(cmd: str, timeout: float) -> bool:
+    cmd_s = (cmd or "").strip()
+    cmd_l = cmd_s.lower()
+    if cmd_l.startswith("docker_start:"):
+        action = "start"
+        target = cmd_s.split(":", 1)[1].strip()
+    elif cmd_l.startswith("docker_stop:"):
+        action = "stop"
+        target = cmd_s.split(":", 1)[1].strip()
+    else:
+        return False
+
+    if not target:
+        logging.warning("ignoring docker command with empty target (CMD=%s)", cmd_s)
+        return True
+
+    resolved_target = _resolve_actual_docker_name(target, timeout)
+    argv = ["sudo", "-n", "docker", action, resolved_target]
+    try:
+        proc = _run_command_capture(argv, timeout)
+        if proc.returncode == 0:
+            logging.info("docker %s requested for %s via sudo cli", action, resolved_target)
+        else:
+            logging.warning(
+                "docker %s failed for %s via sudo cli (%s)",
+                action,
+                resolved_target,
+                (proc.stderr or proc.stdout or "").strip()[:200] or f"rc={proc.returncode}",
+            )
+    except Exception as exc:
+        logging.warning("docker %s failed for %s via sudo cli (%s)", action, resolved_target, exc)
     return True
 
 
@@ -499,11 +768,44 @@ def _execute_home_assistant_addon_command(cmd: str, ctx: CommandContext) -> bool
 
 
 def handle_command(cmd: str, ctx: CommandContext) -> bool:
+    cmd_s = str(cmd or "").strip()
     if ctx.homeassistant_mode:
-        handled = _execute_home_assistant_addon_command(cmd, ctx)
+        handled = _execute_home_assistant_addon_command(cmd_s, ctx)
         if handled:
             return True
-    return _execute_docker_command(cmd, str(getattr(ctx.args, "docker_socket", "/var/run/docker.sock")), ctx.timeout)
+    if ":" in cmd_s:
+        prefix, raw_target = cmd_s.split(":", 1)
+        resolved_target = _resolve_zimaos_app_target(raw_target, ctx)
+        if resolved_target and resolved_target != raw_target:
+            cmd_s = f"{prefix}:{resolved_target}"
+    if _prefer_zimaos_control(ctx):
+        cmd_l = cmd_s.lower()
+        if cmd_l.startswith("docker_start:"):
+            action = "start"
+            target = cmd_s.split(":", 1)[1].strip()
+        elif cmd_l.startswith("docker_stop:"):
+            action = "stop"
+            target = cmd_s.split(":", 1)[1].strip()
+        else:
+            return False
+        if not target:
+            logging.warning("ignoring docker command with empty target (CMD=%s)", cmd_s)
+            return True
+        try:
+            set_zimaos_compose_app_status(
+                getattr(ctx.args, "zimaos_api_url", "http://127.0.0.1"),
+                getattr(ctx.args, "zimaos_api_key", ""),
+                ctx.timeout,
+                target,
+                action,
+            )
+            logging.info("zimaos compose app %s requested for %s", action, target)
+        except Exception as exc:
+            logging.warning("zimaos compose app %s failed for %s (%s)", action, target, exc)
+        return True
+    if bool(getattr(ctx.args, "host_cmd_use_sudo", False)):
+        return _execute_docker_command_via_cli(cmd_s, ctx.timeout)
+    return _execute_docker_command(cmd_s, str(getattr(ctx.args, "docker_socket", "/var/run/docker.sock")), ctx.timeout)
 
 
 DOCKER_INTEGRATION = IntegrationSpec(
@@ -516,6 +818,7 @@ DOCKER_INTEGRATION = IntegrationSpec(
     action_group_title="Docker Controls",
     homeassistant_action_group_title="Add-on Controls",
     config_fields=DOCKER_CONFIG_FIELDS,
+    setup_choices=DOCKER_SETUP_CHOICES,
     commands=DOCKER_COMMANDS,
     dashboard_groups=DOCKER_DASHBOARD_GROUPS,
     dashboard_details=DOCKER_DASHBOARD_DETAILS,

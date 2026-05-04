@@ -1,0 +1,253 @@
+substitutions:
+  THEME_BG: "0x000000"
+  THEME_INFO_BG: "0x000000"
+  THEME_HEADER_BG: "0x000000"
+  THEME_PANEL_BG: "0x0B1E4A"
+  THEME_PANEL_BORDER: "0x2D58BC"
+  THEME_SERVICE_BG: "0x08111E"
+  THEME_SERVICE_BG_ALT: "0x0B1628"
+  THEME_SERVICE_BORDER: "0x335A9F"
+  THEME_PANEL_TEXT_MUTED: "0x9CA3AF"
+  THEME_PANEL_TEXT_SOFT: "0xD1D5DB"
+  THEME_PANEL_TEXT_HIGHLIGHT: "0xE0F2FE"
+  THEME_PANEL_TEXT_ALT: "0xF3E8FF"
+  THEME_CHART_BG: "0x2D58BC"
+  THEME_CHART_BORDER: "0x60A5FA"
+  THEME_TEXT_PRIMARY: "0xFFFFFF"
+  THEME_DOT_ACTIVE: "0xBFE9FF"
+  THEME_DOT_BORDER: "0xE0F2FE"
+  THEME_DOT_INACTIVE: "0x7FC4FF"
+
+lvgl:
+  style_definitions:
+    - id: theme_shell_clear
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+
+    - id: theme_icon_primary
+      text_color: ${THEME_TEXT_PRIMARY}
+
+    - id: theme_launcher_icon
+      text_color: 0xE7ECF7
+
+    - id: theme_launcher_center_icon
+      text_color: 0xFFFFFF
+
+    - id: theme_header_title
+      text_color: ${THEME_TEXT_PRIMARY}
+      text_font: arimo_25
+      bg_opa: TRANSP
+
+    - id: theme_header_shell
+      bg_color: ${THEME_HEADER_BG}
+      bg_opa: COVER
+      border_width: 2
+      border_side: BOTTOM
+      border_color: ${THEME_PANEL_BORDER}
+      border_opa: "85%"
+      pad_all: 0
+
+    - id: theme_hint_label
+      text_color: ${THEME_PANEL_TEXT_MUTED}
+      text_font: arimo_16
+      bg_opa: TRANSP
+
+    - id: theme_metric_label
+      text_color: ${THEME_PANEL_TEXT_SOFT}
+      text_font: arimo_16
+      bg_opa: TRANSP
+
+    - id: theme_metric_unit_small
+      text_color: ${THEME_PANEL_TEXT_SOFT}
+      text_font: arimo_14
+      bg_opa: TRANSP
+
+    - id: theme_metric_value_primary
+      text_color: ${THEME_PANEL_TEXT_HIGHLIGHT}
+      text_font: arimo_34
+      text_align: RIGHT
+      bg_opa: TRANSP
+
+    - id: theme_metric_value_alt
+      text_color: ${THEME_PANEL_TEXT_ALT}
+      text_font: arimo_34
+      text_align: RIGHT
+      bg_opa: TRANSP
+
+    - id: theme_info_card
+      bg_color: ${THEME_PANEL_BG}
+      bg_opa: "72%"
+      radius: 16
+      border_width: 1
+      border_color: ${THEME_PANEL_BORDER}
+      border_opa: "45%"
+      pad_all: 0
+
+    - id: theme_chart_box
+      bg_color: ${THEME_CHART_BG}
+      bg_opa: "92%"
+      radius: 10
+      border_width: 1
+      border_color: ${THEME_CHART_BORDER}
+      border_opa: "60%"
+      pad_all: 0
+
+    - id: theme_neutral_badge
+      text_color: ${THEME_PANEL_TEXT_MUTED}
+      text_font: arimo_14
+      bg_color: ${THEME_PANEL_BG}
+      bg_opa: "80%"
+      pad_left: 8
+      pad_right: 8
+      pad_top: 3
+      pad_bottom: 3
+      radius: 8
+
+    - id: theme_scale_badge
+      text_color: ${THEME_PANEL_TEXT_SOFT}
+      text_font: arimo_14
+      bg_color: ${THEME_PANEL_BG}
+      bg_opa: "80%"
+      pad_left: 8
+      pad_right: 8
+      pad_top: 3
+      pad_bottom: 3
+      radius: 8
+
+    - id: theme_service_row_card
+      bg_color: ${THEME_PANEL_BG}
+      bg_opa: "78%"
+      radius: 14
+      border_width: 1
+      border_color: ${THEME_PANEL_BORDER}
+      border_opa: "55%"
+
+    - id: theme_service_state_chip
+      text_color: ${THEME_PANEL_TEXT_HIGHLIGHT}
+      text_font: arimo_14
+      bg_color: 0x09173C
+      bg_opa: "78%"
+      radius: 12
+      border_width: 1
+      border_color: ${THEME_PANEL_BORDER}
+      border_opa: "60%"
+      pad_left: 10
+      pad_right: 10
+      pad_top: 4
+      pad_bottom: 4
+
+    - id: theme_service_small_label
+      text_color: 0x93C5FD
+      text_font: arimo_14
+      bg_opa: TRANSP
+
+    - id: theme_service_small_value
+      text_color: 0xE6F0FF
+      text_font: arimo_16
+      bg_opa: TRANSP
+
+    - id: theme_action_button_shell
+      bg_color: ${THEME_SERVICE_BG_ALT}
+      bg_opa: "86%"
+      radius: 14
+      border_width: 1
+      border_color: ${THEME_SERVICE_BORDER}
+      border_opa: "55%"
+      pad_all: 0
+
+    - id: theme_progress_track
+      bg_color: 0x0A1526
+      bg_opa: "84%"
+      radius: 6
+      border_width: 1
+      border_color: ${THEME_SERVICE_BORDER}
+      border_opa: "48%"
+      pad_all: 0
+
+    - id: theme_hold_fill
+      bg_color: ${THEME_CHART_BORDER}
+      bg_opa: COVER
+      radius: 3
+      border_width: 0
+
+    - id: theme_progress_fill
+      bg_color: 0x67E8F9
+      bg_opa: COVER
+      radius: 6
+      border_width: 0
+
+    - id: theme_summary_pill
+      bg_color: ${THEME_SERVICE_BG_ALT}
+      bg_opa: "88%"
+      radius: 18
+      border_width: 1
+      border_color: ${THEME_SERVICE_BORDER}
+      border_opa: "48%"
+      pad_all: 0
+
+    - id: theme_media_frame
+      bg_color: ${THEME_SERVICE_BG}
+      bg_opa: "84%"
+      radius: 16
+      border_width: 1
+      border_color: ${THEME_SERVICE_BORDER}
+      border_opa: "52%"
+      pad_all: 0
+
+    - id: theme_media_art_card
+      bg_color: 0x060D18
+      bg_opa: "92%"
+      radius: 14
+      border_width: 1
+      border_color: ${THEME_SERVICE_BORDER}
+      border_opa: "45%"
+      pad_all: 0
+
+    - id: theme_service_panel
+      bg_color: ${THEME_SERVICE_BG}
+      bg_opa: "86%"
+      radius: 16
+      border_width: 1
+      border_color: ${THEME_SERVICE_BORDER}
+      border_opa: "50%"
+      pad_all: 0
+
+
+    - id: theme_media_status_pill
+      text_color: 0x86EFAC
+      text_font: arimo_14
+      bg_color: 0x133A2A
+      bg_opa: "84%"
+      radius: 12
+      border_width: 1
+      border_color: 0x67E8A5
+      border_opa: "60%"
+      pad_left: 10
+      pad_right: 10
+      pad_top: 4
+      pad_bottom: 4
+
+    - id: theme_dot_active
+      bg_color: ${THEME_DOT_ACTIVE}
+      bg_opa: COVER
+      border_width: 1
+      border_color: ${THEME_DOT_BORDER}
+      border_opa: "60%"
+
+    - id: theme_dot_inactive
+      bg_color: ${THEME_DOT_INACTIVE}
+      bg_opa: "40%"
+      border_width: 0
+
+    - id: theme_launcher_dot_active
+      bg_color: 0xF8FBFF
+      bg_opa: COVER
+      border_width: 1
+      border_color: 0x9AB5FF
+      border_opa: "45%"
+
+    - id: theme_launcher_dot_inactive
+      bg_color: 0x434C68
+      bg_opa: "50%"
+      border_width: 0

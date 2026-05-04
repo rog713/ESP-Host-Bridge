@@ -1,0 +1,180 @@
+id: HOME
+bg_color: 0x000000
+scrollable: false
+on_load:
+  then:
+    - lambda: |-
+        id(ui_last_page_idx) = ${PAGE_HOME};
+        id(home_bg_drawn) = false;
+        id(hb1_current_view) = "HOME";
+        id(hb1_view_dirty) = true;
+    - script.execute: draw_home_bg
+on_swipe_left:
+  then:
+    - lvgl.page.show: HOME_2
+widgets:
+  - obj:
+      x: 0
+      y: 0
+      width: ${UI_W}
+      height: ${UI_H}
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      scrollbar_mode: "OFF"
+      scrollable: false
+      clickable: false
+      widgets:
+        - canvas:
+            id: home_bg_canvas
+            width: ${UI_W}
+            height: ${UI_H}
+            align: CENTER
+            transparent: false
+        - obj:
+            id: docker_btn
+            scrollbar_mode: "OFF"
+            bg_opa: TRANSP
+            border_width: 0
+            align: TOP_LEFT
+            width: ${HOME_TILE_W}
+            height: ${HOME_TILE_H}
+            checkable: false
+            hidden: false
+            widgets:
+              - label:
+                  id: docker_btn_img
+                  text: "󰡨"
+                  text_font: mdi_60
+                  text_color: 0xFFFFFF
+                  align: CENTER
+                  clickable: false
+            on_long_press:
+              - lvgl.page.show: Docker
+
+        - obj:
+            id: info_btn
+            scrollbar_mode: "OFF"
+            bg_opa: TRANSP
+            border_width: 0
+            width: ${HOME_TILE_W}
+            height: ${HOME_TILE_H}
+            align: BOTTOM_LEFT
+            checkable: false
+            hidden: false
+            widgets:
+              - label:
+                  id: info_btn_img
+                  text: "󱱪"
+                  text_font: mdi_60
+                  text_color: 0xFFFFFF
+                  align: CENTER
+                  clickable: false
+            on_long_press:
+              - lvgl.page.show: Info_1
+
+        - obj:
+            id: vms_btn
+            scrollbar_mode: "OFF"
+            bg_opa: TRANSP
+            border_width: 0
+            align: TOP_RIGHT
+            width: ${HOME_TILE_W}
+            height: ${HOME_TILE_H}
+            checkable: false
+            hidden: false
+            widgets:
+              - label:
+                  id: vms_btn_img
+                  text: "󰍺"
+                  text_font: mdi_60
+                  text_color: 0xFFFFFF
+                  align: CENTER
+                  clickable: false
+            on_long_press:
+              - lvgl.page.show: VMS
+
+        - obj:
+            id: settings_btn
+            scrollbar_mode: "OFF"
+            bg_opa: TRANSP
+            border_width: 0
+            width: ${HOME_TILE_W}
+            height: ${HOME_TILE_H}
+            align: BOTTOM_RIGHT
+            checkable: false
+            hidden: false
+            widgets:
+              - label:
+                  id: settings_btn_img
+                  text: "󰢻"
+                  text_font: mdi_60
+                  text_color: 0xFFFFFF
+                  align: CENTER
+                  clickable: false
+            on_long_press:
+              - lvgl.page.show: Settings_1
+        - obj:
+            align: TOP_RIGHT
+            x: -16
+            y: 18
+            width: 22
+            height: 8
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  x: 0
+                  y: 0
+                  width: 8
+                  height: 8
+                  radius: 4
+                  bg_color: 0xBFE9FF
+                  bg_opa: COVER
+                  border_width: 1
+                  border_color: 0xE0F2FE
+                  border_opa: "60%"
+              - obj:
+                  x: 14
+                  y: 1
+                  width: 6
+                  height: 6
+                  radius: 3
+                  bg_color: 0x7FC4FF
+                  bg_opa: "40%"
+                  border_width: 0
+        - obj:
+            id: cntr_btn
+            scrollbar_mode: "OFF"
+            bg_opa: TRANSP
+            border_width: 0
+            width: 100
+            height: 100
+            align: CENTER
+            checkable: false
+            hidden: false
+            widgets:
+              - label:
+                  id: cntr_btn_img
+                  text: ""
+                  text_font: mi_60
+                  text_color: 0xFFFFFF
+                  align: CENTER
+                  clickable: false
+            on_long_press:
+              - lambda: |-
+                  id(ss_last_interaction_ms) = millis();
+                  id(display_sleeping) = false;
+                  if (id(host_power_state) == 3) {
+                    id(host_power_state) = 0;
+                    if (id(host_power_screen) != nullptr) {
+                      lv_obj_add_flag(id(host_power_screen), LV_OBJ_FLAG_HIDDEN);
+                    }
+                  }
+                  id(ss_active) = true;
+                  id(ss_need_clear) = true;
+              - lvgl.page.show: Screen_Saver

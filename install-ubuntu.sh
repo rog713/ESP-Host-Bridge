@@ -13,7 +13,7 @@ if [[ "${EUID}" -ne 0 && "${DRY_RUN}" != "1" ]]; then
   exit 1
 fi
 
-APP_NAME="ESP Host Bridge"
+APP_NAME="Host Bridge"
 SERVICE_NAME="esp-host-bridge"
 INSTALL_DIR="${ESP_HOST_BRIDGE_INSTALL_DIR:-/opt/esp-host-bridge}"
 DATA_DIR="${INSTALL_DIR}/data"
@@ -21,8 +21,9 @@ VENV_DIR="${INSTALL_DIR}/.venv"
 SRC_DIR="${INSTALL_DIR}/src"
 WEBUI_HOST="${ESP_HOST_BRIDGE_HOST:-0.0.0.0}"
 WEBUI_PORT="${ESP_HOST_BRIDGE_PORT:-8654}"
+PLATFORM_MODE="${ESP_HOST_BRIDGE_PLATFORM_MODE:-}"
 ENABLE_SERVICE="${ESP_HOST_BRIDGE_ENABLE_SERVICE:-1}"
-WITH_LIBVIRT="${ESP_HOST_BRIDGE_WITH_LIBVIRT:-1}"
+WITH_LIBVIRT="${ESP_HOST_BRIDGE_WITH_LIBVIRT:-0}"
 SKIP_APT="${ESP_HOST_BRIDGE_SKIP_APT:-0}"
 ARCHIVE_URL="${ESP_HOST_BRIDGE_ARCHIVE_URL:-https://github.com/rog713/ESP-Host-Bridge/archive/refs/heads/main.tar.gz}"
 SOURCE_DIR="${ESP_HOST_BRIDGE_SOURCE_DIR:-}"
@@ -53,7 +54,8 @@ apt_install() {
   if [[ "${#packages[@]}" -eq 0 ]]; then
     return 0
   fi
-  run "DEBIAN_FRONTEND=noninteractive apt-get install -y ${packages[*]}"
+  wait_for_apt_locks
+  run "DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y ${packages[*]}"
 }
 
 have_required_tooling() {
@@ -73,6 +75,7 @@ apt_update_with_retry() {
     return 0
   fi
   for ((i=1; i<=attempts; i++)); do
+    wait_for_apt_locks
     if apt-get update; then
       return 0
     fi
@@ -83,6 +86,23 @@ apt_update_with_retry() {
     fi
   done
   return 1
+}
+
+wait_for_apt_locks() {
+  local timeout="${ESP_HOST_BRIDGE_APT_LOCK_TIMEOUT:-180}"
+  local waited=0
+  if [[ "${DRY_RUN}" == "1" ]]; then
+    return 0
+  fi
+  while pgrep -x apt-get >/dev/null 2>&1 || pgrep -x apt >/dev/null 2>&1 || pgrep -x dpkg >/dev/null 2>&1; do
+    if (( waited >= timeout )); then
+      echo "Timed out waiting for apt/dpkg to finish. Rerun after system package operations complete." >&2
+      return 1
+    fi
+    log "waiting for existing apt/dpkg process to finish"
+    sleep 5
+    waited=$((waited + 5))
+  done
 }
 
 detect_group() {
@@ -125,7 +145,7 @@ render_supplementary_groups() {
   if [[ -z "${SUPPLEMENTARY_GROUPS}" ]]; then
     return 0
   fi
-  printf 'SupplementaryGroups=%s\n' "${SUPPLEMENTARY_GROUPS}"
+  printf 'SupplementaryGroups=%s\n' "${SUPPLEMENTARY_GROUPS# }"
 }
 
 prepare_source_tree() {
@@ -145,7 +165,11 @@ prepare_source_tree() {
   run "curl -fsSL ${ARCHIVE_URL} -o ${archive_path}"
   run "mkdir -p ${extract_dir}"
   run "tar -xzf ${archive_path} -C ${extract_dir}"
-  discovered="$(find "${extract_dir}" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+  if [[ -f "${extract_dir}/pyproject.toml" ]]; then
+    discovered="${extract_dir}"
+  else
+    discovered="$(find "${extract_dir}" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+  fi
   if [[ -z "${discovered}" || ! -f "${discovered}/pyproject.toml" ]]; then
     echo "Downloaded archive does not contain a Python package with pyproject.toml" >&2
     exit 1
@@ -157,7 +181,7 @@ write_service() {
   cat <<EOF
 [Unit]
 Description=${APP_NAME}
-After=network-online.target libvirtd.service
+After=network-online.target$( [[ "${WITH_LIBVIRT}" == "1" ]] && printf ' libvirtd.service' )
 Wants=network-online.target
 
 [Service]
@@ -169,6 +193,7 @@ WorkingDirectory=${INSTALL_DIR}
 Environment=WEBUI_HOST=${WEBUI_HOST}
 Environment=WEBUI_PORT=${WEBUI_PORT}
 Environment=WEBUI_CONFIG=${DATA_DIR}/config.json
+$( [[ -n "${PLATFORM_MODE}" ]] && printf 'Environment=ESP_HOST_BRIDGE_PLATFORM_MODE=%s\n' "${PLATFORM_MODE}" )
 ExecStart=${VENV_DIR}/bin/esp-host-bridge webui
 Restart=always
 RestartSec=2
@@ -207,17 +232,24 @@ ensure_dir "${DATA_DIR}"
 ensure_dir "${SRC_DIR}"
 run "chown -R ${INSTALL_USER}:${INSTALL_GROUP} ${INSTALL_DIR}"
 
-log "granting serial and libvirt access to ${INSTALL_USER}"
+log "granting serial access to ${INSTALL_USER}"
 ensure_group_membership dialout
-ensure_group_membership libvirt
+if [[ "${WITH_LIBVIRT}" == "1" ]]; then
+  log "granting libvirt access to ${INSTALL_USER}"
+  ensure_group_membership libvirt
+fi
 
 SOURCE_PATH="$(prepare_source_tree)"
 
 if [[ "${DRY_RUN}" != "1" ]]; then
   find "${SRC_DIR}" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
   cp -a "${SOURCE_PATH}/." "${SRC_DIR}/"
+  find "${SRC_DIR}" -maxdepth 1 -name '*.egg-info' -exec rm -rf {} +
+  rm -rf "${SRC_DIR}/build"
 else
   printf '[dry-run] find %s -mindepth 1 -maxdepth 1 -exec rm -rf {} + && cp -a %s/. %s/\n' "${SRC_DIR}" "${SOURCE_PATH}" "${SRC_DIR}"
+  printf '[dry-run] find %s -maxdepth 1 -name %q -exec rm -rf {} +\n' "${SRC_DIR}" '*.egg-info'
+  printf '[dry-run] rm -rf %s\n' "${SRC_DIR}/build"
 fi
 
 if [[ ! -x "${VENV_DIR}/bin/python3" ]]; then

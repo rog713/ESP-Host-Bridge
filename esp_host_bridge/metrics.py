@@ -6,9 +6,13 @@ import json
 import logging
 import os
 import re
+import shutil
 import socket
+import stat
 import subprocess
 import time
+import urllib.parse
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional, Tuple
 
 from .runtime import (
@@ -124,6 +128,169 @@ def get_home_assistant_integrations(timeout: float) -> list[dict[str, Any]]:
             }
         )
     return normalized
+
+
+def _sanitize_compact_token(value: Any, fallback: str = "") -> str:
+    text = str(value or fallback).strip()
+    if not text:
+        text = fallback
+    return text.replace(",", "_").replace(";", "_").replace("|", "_")
+
+
+def _compact_activity_age(seconds: Optional[float]) -> str:
+    value = max(0, int(round(safe_float(seconds, 0.0) or 0.0)))
+    if value < 90:
+        return f"{value}s"
+    if value < 5400:
+        return f"{max(1, round(value / 60))}m"
+    if value < 172800:
+        return f"{max(1, round(value / 3600))}h"
+    return f"{max(1, round(value / 86400))}d"
+
+
+ACTIVITY_SOURCE_LABELS = {
+    "automation": "auto",
+    "binary_sensor": "binary",
+    "button": "button",
+    "camera": "camera",
+    "climate": "climate",
+    "cover": "cover",
+    "device_tracker": "tracker",
+    "event": "event",
+    "fan": "fan",
+    "input_boolean": "boolean",
+    "input_number": "number",
+    "input_select": "select",
+    "light": "light",
+    "lock": "lock",
+    "media_player": "media",
+    "number": "number",
+    "person": "person",
+    "remote": "remote",
+    "scene": "scene",
+    "script": "script",
+    "select": "select",
+    "sensor": "sensor",
+    "sun": "sun",
+    "switch": "switch",
+    "update": "update",
+    "vacuum": "vacuum",
+    "weather": "weather",
+}
+
+
+def _compact_activity_source(domain: Any, entity_id: Any) -> str:
+    source = str(domain or "").strip().lower()
+    entity = str(entity_id or "").strip().lower()
+    if not source and "." in entity:
+        source = entity.split(".", 1)[0]
+    if not source:
+        return ""
+    label = ACTIVITY_SOURCE_LABELS.get(source, source.replace("_", " "))
+    label = _sanitize_compact_token(label, "")
+    return label[:10]
+
+
+def _compact_activity_tail(entity_id: Any) -> str:
+    tail = str(entity_id or "").strip()
+    if "." in tail:
+        tail = tail.split(".", 1)[1]
+    tail = _sanitize_compact_token(tail, "")
+    return tail[:18]
+
+
+def compact_activity_entries(rows: list[dict[str, Any]], max_items: int = 5) -> str:
+    out: list[str] = []
+    now = time.time()
+    for row in rows[:max_items]:
+        if not isinstance(row, dict):
+            continue
+        name = _sanitize_compact_token(row.get("name"), "Activity")[:22]
+        message = _sanitize_compact_token(row.get("message"), "updated")[:16]
+        source = _sanitize_compact_token(
+            row.get("source"),
+            _compact_activity_source(row.get("domain"), row.get("entity_id")),
+        )[:10]
+        tail = _sanitize_compact_token(
+            row.get("entity_tail"),
+            _compact_activity_tail(row.get("entity_id")),
+        )[:18]
+        when_ts = safe_float(row.get("when_ts"), None)
+        age = _compact_activity_age((now - when_ts) if when_ts is not None and when_ts > 0 else None)[:5]
+        out.append(f"{name}|{message}|{age}|{source}|{tail}")
+    return ";".join(out) if out else "-"
+
+
+def _parse_home_assistant_timestamp(value: Any) -> Optional[datetime]:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except Exception:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _format_home_assistant_timestamp(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def get_home_assistant_logbook_entries(
+    timeout: float,
+    *,
+    limit: int = 12,
+    lookback_minutes: int = 180,
+) -> list[dict[str, Any]]:
+    if not SUPERVISOR_TOKEN:
+        raise RuntimeError("SUPERVISOR_TOKEN is not available")
+    safe_limit = max(1, min(25, safe_int(limit, 12) or 12))
+    safe_lookback = max(5, min(1440, safe_int(lookback_minutes, 180) or 180))
+    end_dt = datetime.now(timezone.utc)
+    start_dt = end_dt - timedelta(minutes=safe_lookback)
+    start_token = urllib.parse.quote(_format_home_assistant_timestamp(start_dt), safe="")
+    query = urllib.parse.urlencode({"end_time": _format_home_assistant_timestamp(end_dt)})
+    payload = _supervisor_request_json(f"/core/api/logbook/{start_token}?{query}", timeout=timeout)
+    rows = payload if isinstance(payload, list) else []
+    entries: list[dict[str, Any]] = []
+    for item in rows:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
+        domain = str(item.get("domain") or "").strip().lower()
+        entity_id = str(item.get("entity_id") or "").strip()
+        message = str(item.get("message") or "").strip()
+        when_raw = str(item.get("when") or "").strip()
+        when_dt = _parse_home_assistant_timestamp(when_raw)
+        when_ts = float(when_dt.timestamp()) if when_dt else 0.0
+        if not name:
+            if entity_id:
+                name = _humanize_home_assistant_slug(entity_id.split(".", 1)[-1])
+            elif domain:
+                name = _humanize_home_assistant_slug(domain)
+            else:
+                name = "Activity"
+        if not message:
+            message = "updated"
+        entries.append(
+            {
+                "name": name,
+                "message": message,
+                "summary": f"{name} {message}".strip(),
+                "entity_id": entity_id,
+                "entity_tail": _compact_activity_tail(entity_id),
+                "domain": domain,
+                "source": _compact_activity_source(domain, entity_id),
+                "when": when_raw,
+                "when_ts": when_ts,
+            }
+        )
+    entries.sort(key=lambda row: (float(row.get("when_ts") or 0.0), str(row.get("summary") or "")), reverse=True)
+    return entries[:safe_limit]
 
 def normalize_docker_data(v: Any) -> list[dict[str, Any]]:
     if isinstance(v, list):
@@ -355,7 +522,7 @@ def _read_temp_millic(path: str) -> Optional[float]:
         return v
     return None
 
-def get_cpu_temp_c(sensor_hint: Optional[str] = None) -> Optional[float]:
+def get_cpu_temp_reading(sensor_hint: Optional[str] = None) -> Tuple[Optional[float], Optional[str]]:
     hint = (sensor_hint or "").strip().lower()
     if psutil:
         try:
@@ -369,7 +536,7 @@ def get_cpu_temp_c(sensor_hint: Optional[str] = None) -> Optional[float]:
                         if current is None or not (-20.0 <= current <= 150.0):
                             continue
                         if hint in {f"psutil:{lk}:{label}", f"{lk}:{label}", label}:
-                            return float(current)
+                            return float(current), f"psutil:{lk}:{label}"
             for key, entries in temps.items():
                 lk = key.lower()
                 for e in entries:
@@ -380,12 +547,13 @@ def get_cpu_temp_c(sensor_hint: Optional[str] = None) -> Optional[float]:
                     if any(x in lk for x in ("cpu", "core", "k10", "pkg")) or any(
                         x in label for x in ("cpu", "package", "tdie", "core")
                     ):
-                        return float(current)
+                        source = f"psutil:{lk}:{label}" if label else f"psutil:{lk}"
+                        return float(current), source
             for entries in temps.values():
-                for e in entries:
+                for idx, e in enumerate(entries):
                     current = safe_float(getattr(e, "current", None), None)
                     if current is not None:
-                        return float(current)
+                        return float(current), f"psutil:auto:{idx}"
         except Exception:
             pass
 
@@ -397,7 +565,7 @@ def get_cpu_temp_c(sensor_hint: Optional[str] = None) -> Optional[float]:
     if hint and hint.startswith('/sys/class/thermal/'):
         temp = _read_temp_millic(hint.rstrip('/') + '/temp')
         if temp is not None:
-            return temp
+            return temp, hint.rstrip('/')
 
     for tz in zones:
         tpath = f"/sys/class/thermal/{tz}/type"
@@ -410,16 +578,20 @@ def get_cpu_temp_c(sensor_hint: Optional[str] = None) -> Optional[float]:
         if temp is None:
             continue
         if any(x in ttype for x in ("cpu", "pkg", "package", "x86_pkg", "soc")):
-            return temp
+            return temp, f"/sys/class/thermal/{tz}"
 
     for tz in zones:
         temp = _read_temp_millic(f"/sys/class/thermal/{tz}/temp")
         if temp is not None:
-            return temp
+            return temp, f"/sys/class/thermal/{tz}"
 
-    return None
+    return None, None
 
-def get_fan_rpm(sensor_hint: Optional[str] = None) -> Optional[float]:
+def get_cpu_temp_c(sensor_hint: Optional[str] = None) -> Optional[float]:
+    value, _source = get_cpu_temp_reading(sensor_hint)
+    return value
+
+def get_fan_rpm_reading(sensor_hint: Optional[str] = None) -> Tuple[Optional[float], Optional[str]]:
     hint = (sensor_hint or "").strip().lower()
     if psutil and hasattr(psutil, "sensors_fans"):
         try:
@@ -433,15 +605,21 @@ def get_fan_rpm(sensor_hint: Optional[str] = None) -> Optional[float]:
                         if cur is None or cur < 0:
                             continue
                         if hint in {f"psutil:{gl}:{label}", f"psutil:{gl}:fan{idx+1}", f"{gl}:{label}", label}:
-                            return float(cur)
+                            source = f"psutil:{gl}:{label}" if label else f"psutil:{gl}:fan{idx+1}"
+                            return float(cur), source
             vals: list[float] = []
-            for entries in (fans or {}).values():
-                for e in entries:
+            sources: list[str] = []
+            for group, entries in (fans or {}).items():
+                gl = str(group).lower()
+                for idx, e in enumerate(entries):
                     cur = safe_float(getattr(e, "current", None), None)
                     if cur is not None and cur >= 0:
                         vals.append(float(cur))
+                        label = (getattr(e, "label", "") or "").lower()
+                        sources.append(f"psutil:{gl}:{label}" if label else f"psutil:{gl}:fan{idx+1}")
             if vals:
-                return max(vals)
+                max_idx = max(range(len(vals)), key=lambda idx: vals[idx])
+                return vals[max_idx], (sources[max_idx] if max_idx < len(sources) else None)
         except Exception:
             pass
     try:
@@ -450,16 +628,20 @@ def get_fan_rpm(sensor_hint: Optional[str] = None) -> Optional[float]:
             if hint.startswith(base.lower() + '/fan') and hint.endswith('_input'):
                 v = safe_float(_read_first_line(hint), None)
                 if v is not None and v >= 0:
-                    return float(v)
+                    return float(v), hint
             for name in sorted(os.listdir(base)):
                 if not re.match(r'fan\d+_input$', name):
                     continue
                 v = safe_float(_read_first_line(f'{base}/{name}'), None)
                 if v is not None and v >= 0:
-                    return float(v)
+                    return float(v), f'{base}/{name}'
     except Exception:
         pass
-    return None
+    return None, None
+
+def get_fan_rpm(sensor_hint: Optional[str] = None) -> Optional[float]:
+    value, _source = get_fan_rpm_reading(sensor_hint)
+    return value
 
 def get_disk_usage_pct(disk_hint: Optional[str] = None, active_disk: Optional[str] = None) -> float:
     if psutil:
@@ -524,48 +706,396 @@ def docker_summary_counts(docker_data: list[dict[str, Any]]) -> Dict[str, int]:
             counts['unhealthy'] += 1
     return counts
 
-def get_gpu_metrics(timeout: float) -> Dict[str, Any]:
-    out: Dict[str, Any] = {"temp_c": 0.0, "util_pct": 0.0, "mem_pct": 0.0, "available": False}
+def _clamp_gpu_percent(value: Any) -> Optional[float]:
+    pct = safe_float(value, None)
+    if pct is None:
+        return None
+    return max(0.0, min(100.0, float(pct)))
+
+
+def _gpu_metric_result(
+    *,
+    temp_c: Optional[float] = None,
+    util_pct: Optional[float] = None,
+    mem_pct: Optional[float] = None,
+    available: bool = False,
+    source: Optional[str] = None,
+) -> Dict[str, Any]:
+    return {
+        "temp_c": float(temp_c) if temp_c is not None else None,
+        "util_pct": float(util_pct) if util_pct is not None else None,
+        "mem_pct": float(mem_pct) if mem_pct is not None else None,
+        "available": bool(available and any(v is not None for v in (temp_c, util_pct, mem_pct))),
+        "source": str(source or "").strip() or None,
+    }
+
+
+def _extract_json_objects_from_stream(text: str) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    if not text:
+        return rows
+    start_idx: Optional[int] = None
+    depth = 0
+    in_string = False
+    escaped = False
+    for idx, ch in enumerate(text):
+        if start_idx is None:
+            if ch == "{":
+                start_idx = idx
+                depth = 1
+                in_string = False
+                escaped = False
+            continue
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+            continue
+        if ch == "{":
+            depth += 1
+            continue
+        if ch == "}":
+            depth -= 1
+            if depth == 0:
+                chunk = text[start_idx : idx + 1]
+                start_idx = None
+                try:
+                    payload = json.loads(chunk)
+                except Exception:
+                    continue
+                if isinstance(payload, dict):
+                    rows.append(payload)
+    return rows
+
+
+def _intel_gpu_top_util_pct(card_dir: str, timeout: float) -> Optional[float]:
+    card_name = os.path.basename(card_dir)
+    device_filter = f"drm:/dev/dri/{card_name}"
+    timeout_s = max(1, min(3, int(float(timeout) + 1.0)))
+    argv = [
+        "/usr/bin/timeout",
+        str(timeout_s),
+        "/usr/bin/intel_gpu_top",
+        "-J",
+        "-s",
+        "100",
+        "-d",
+        device_filter,
+        "-o",
+        "-",
+    ]
+    text = ""
+    try:
+        proc = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=float(timeout_s) + 1.0,
+            check=False,
+        )
+        text = proc.stdout or ""
+    except subprocess.TimeoutExpired as exc:
+        text = exc.stdout if isinstance(exc.stdout, str) else str(exc.stdout or "")
+    except Exception:
+        return None
+    samples = _extract_json_objects_from_stream(text)
+    if not samples:
+        return None
+    engines = samples[-1].get("engines")
+    if not isinstance(engines, dict):
+        return None
+    busy_values: list[float] = []
+    for row in engines.values():
+        if not isinstance(row, dict):
+            continue
+        busy = _clamp_gpu_percent(row.get("busy"))
+        if busy is not None:
+            busy_values.append(float(busy))
+    if not busy_values:
+        return None
+    return max(0.0, min(100.0, sum(busy_values)))
+
+
+def _merge_gpu_metric_result(out: Dict[str, Any], candidate: Dict[str, Any]) -> None:
+    if not bool(candidate.get("available")):
+        return
+    for key in ("temp_c", "util_pct", "mem_pct"):
+        current = out.get(key)
+        incoming = candidate.get(key)
+        if incoming is None:
+            continue
+        if current is None:
+            out[key] = float(incoming)
+        else:
+            out[key] = max(float(current), float(incoming))
+    out["available"] = True
+    if not out.get("source") and candidate.get("source"):
+        out["source"] = candidate.get("source")
+
+
+def _iter_drm_card_dirs() -> list[str]:
+    base = "/sys/class/drm"
+    try:
+        names = sorted(os.listdir(base))
+    except Exception:
+        return []
+    out: list[str] = []
+    for name in names:
+        if not re.fullmatch(r"card\d+", name):
+            continue
+        path = f"{base}/{name}"
+        if os.path.isdir(path):
+            out.append(path)
+    return out
+
+
+def _drm_driver_name(card_dir: str) -> str:
+    link_path = f"{card_dir}/device/driver/module"
+    try:
+        if os.path.islink(link_path):
+            target = os.readlink(link_path)
+            name = os.path.basename(target).strip().lower()
+            if name:
+                return name
+    except Exception:
+        pass
+    try:
+        return _read_first_line(f"{card_dir}/device/of_node/name").replace("\x00", "").strip().lower()
+    except Exception:
+        return ""
+
+
+def _gpu_hwmon_temp(card_dir: str) -> Optional[float]:
+    base = f"{card_dir}/device/hwmon"
+    try:
+        hwmons = sorted(os.listdir(base))
+    except Exception:
+        return None
+    temps: list[float] = []
+    for hw in hwmons:
+        hwbase = f"{base}/{hw}"
+        try:
+            names = sorted(os.listdir(hwbase))
+        except Exception:
+            continue
+        for name in names:
+            if not re.fullmatch(r"temp\d+_input", name):
+                continue
+            temp = _read_temp_millic(f"{hwbase}/{name}")
+            if temp is not None and -20.0 <= temp <= 150.0:
+                temps.append(float(temp))
+    return max(temps) if temps else None
+
+
+def _gpu_amd_metrics(card_dir: str) -> Dict[str, Any]:
+    card_name = os.path.basename(card_dir)
+    temp_c = _gpu_hwmon_temp(card_dir)
+    try:
+        util_raw = _read_first_line(f"{card_dir}/device/gpu_busy_percent")
+    except Exception:
+        util_raw = None
+    util_pct = _clamp_gpu_percent(util_raw)
+    try:
+        used = safe_float(_read_first_line(f"{card_dir}/device/mem_info_vram_used"), None)
+    except Exception:
+        used = None
+    try:
+        total = safe_float(_read_first_line(f"{card_dir}/device/mem_info_vram_total"), None)
+    except Exception:
+        total = None
+    mem_pct = None
+    if used is not None and total and total > 0:
+        mem_pct = max(0.0, min(100.0, (float(used) * 100.0) / float(total)))
+    return _gpu_metric_result(temp_c=temp_c, util_pct=util_pct, mem_pct=mem_pct, available=True, source=f"drm:{card_name}:amdgpu")
+
+
+def _gpu_intel_metrics(card_dir: str, timeout: float = 1.5) -> Dict[str, Any]:
+    card_name = os.path.basename(card_dir)
+    temp_c = _gpu_hwmon_temp(card_dir)
+    util_pct = _intel_gpu_top_util_pct(card_dir, timeout)
+    return _gpu_metric_result(temp_c=temp_c, util_pct=util_pct, available=True, source=f"drm:{card_name}:intel")
+
+
+def _soc_gpu_temp_fallback() -> Optional[float]:
+    temp = _read_temp_millic("/sys/class/thermal/thermal_zone0/temp")
+    if temp is not None and -20.0 <= temp <= 150.0:
+        return float(temp)
+    base = "/sys/class/hwmon"
+    try:
+        hwmons = sorted(os.listdir(base))
+    except Exception:
+        return None
+    for hw in hwmons:
+        hwbase = f"{base}/{hw}"
+        try:
+            name = _read_first_line(f"{hwbase}/name").strip().lower()
+        except Exception:
+            name = ""
+        if name not in {"cpu_thermal", "soc_thermal"}:
+            continue
+        try:
+            entries = sorted(os.listdir(hwbase))
+        except Exception:
+            continue
+        for entry in entries:
+            if not re.fullmatch(r"temp\d+_input", entry):
+                continue
+            temp = _read_temp_millic(f"{hwbase}/{entry}")
+            if temp is not None and -20.0 <= temp <= 150.0:
+                return float(temp)
+    return None
+
+
+def _linux_gpu_metrics_from_sysfs(timeout: float = 1.5) -> Dict[str, Any]:
+    out: Dict[str, Any] = {"temp_c": None, "util_pct": None, "mem_pct": None, "available": False, "source": None}
+    for card_dir in _iter_drm_card_dirs():
+        driver = _drm_driver_name(card_dir)
+        candidate: Dict[str, Any]
+        if driver in {"amdgpu", "radeon"}:
+            candidate = _gpu_amd_metrics(card_dir)
+        elif driver in {"i915", "xe"}:
+            candidate = _gpu_intel_metrics(card_dir, timeout)
+        elif driver in {"v3d", "vc4"}:
+            candidate = _gpu_metric_result(temp_c=_soc_gpu_temp_fallback(), available=True, source=f"drm:{card_name}:rpi")
+        else:
+            continue
+        _merge_gpu_metric_result(out, candidate)
+    return out
+
+
+def list_gpu_sensor_choices() -> list[str]:
+    choices: list[str] = []
+    seen: set[str] = set()
+
+    def _add(value: Optional[str]) -> None:
+        if not value:
+            return
+        text = str(value).strip()
+        if not text or text in seen:
+            return
+        seen.add(text)
+        choices.append(text)
+
     try:
         p = subprocess.run(
             [
-                'nvidia-smi',
-                '--query-gpu=temperature.gpu,utilization.gpu,memory.used,memory.total',
-                '--format=csv,noheader,nounits',
+                "nvidia-smi",
+                "--query-gpu=index,name",
+                "--format=csv,noheader",
             ],
             capture_output=True,
             text=True,
-            timeout=max(1.0, float(timeout)),
+            timeout=1.0,
             check=False,
         )
         if p.returncode == 0 and p.stdout:
-            temps: list[float] = []
-            utils: list[float] = []
-            mem_pcts: list[float] = []
-            for line in p.stdout.splitlines():
-                parts = [x.strip() for x in line.split(',')]
-                if len(parts) < 4:
-                    continue
-                t = safe_float(parts[0], None)
-                u = safe_float(parts[1], None)
-                mu = safe_float(parts[2], None)
-                mt = safe_float(parts[3], None)
-                if t is not None and -20.0 <= t <= 150.0:
-                    temps.append(float(t))
-                if u is not None and 0.0 <= u <= 100.0:
-                    utils.append(float(u))
-                if mu is not None and mt and mt > 0:
-                    mem_pcts.append(max(0.0, min(100.0, (float(mu) * 100.0) / float(mt))))
-            if temps:
-                out['temp_c'] = max(temps)
-            if utils:
-                out['util_pct'] = max(utils)
-            if mem_pcts:
-                out['mem_pct'] = max(mem_pcts)
-            if temps or utils or mem_pcts:
-                out['available'] = True
+            for idx, line in enumerate(p.stdout.splitlines()):
+                label = str(line or "").strip()
+                _add(f"nvidia:{idx}")
+                if label:
+                    _add(f"nvidia:{idx}:{label}")
     except Exception:
         pass
+
+    saw_rpi_gpu = False
+    for card_dir in _iter_drm_card_dirs():
+        card_name = os.path.basename(card_dir)
+        driver = _drm_driver_name(card_dir)
+        if driver in {"amdgpu", "radeon"}:
+            _add(f"drm:{card_name}:amdgpu")
+        elif driver in {"i915", "xe"}:
+            _add(f"drm:{card_name}:intel")
+        elif driver in {"v3d", "vc4"}:
+            saw_rpi_gpu = True
+            _add(f"drm:{card_name}:rpi")
+
+    if saw_rpi_gpu and _soc_gpu_temp_fallback() is not None:
+        _add("/sys/class/thermal/thermal_zone0")
+    return choices
+
+
+def get_gpu_metrics(timeout: float, sensor_hint: Optional[str] = None) -> Dict[str, Any]:
+    out: Dict[str, Any] = {"temp_c": None, "util_pct": None, "mem_pct": None, "available": False, "source": None}
+    hint = str(sensor_hint or "").strip().lower()
+    use_nvidia = not hint or hint.startswith("nvidia:")
+    if use_nvidia:
+        try:
+            nvidia_query = [
+                'nvidia-smi',
+                '--query-gpu=temperature.gpu,utilization.gpu,memory.used,memory.total',
+                '--format=csv,noheader,nounits',
+            ]
+            if hint.startswith("nvidia:"):
+                parts = hint.split(":", 2)
+                if len(parts) >= 2 and parts[1].isdigit():
+                    nvidia_query.append(f"--id={parts[1]}")
+            p = subprocess.run(
+                nvidia_query,
+                capture_output=True,
+                text=True,
+                timeout=max(1.0, float(timeout)),
+                check=False,
+            )
+            if p.returncode == 0 and p.stdout:
+                temps: list[float] = []
+                utils: list[float] = []
+                mem_pcts: list[float] = []
+                for line in p.stdout.splitlines():
+                    parts = [x.strip() for x in line.split(',')]
+                    if len(parts) < 4:
+                        continue
+                    t = safe_float(parts[0], None)
+                    u = safe_float(parts[1], None)
+                    mu = safe_float(parts[2], None)
+                    mt = safe_float(parts[3], None)
+                    if t is not None and -20.0 <= t <= 150.0:
+                        temps.append(float(t))
+                    if u is not None and 0.0 <= u <= 100.0:
+                        utils.append(float(u))
+                    if mu is not None and mt and mt > 0:
+                        mem_pcts.append(max(0.0, min(100.0, (float(mu) * 100.0) / float(mt))))
+                if temps:
+                    out['temp_c'] = max(temps)
+                if utils:
+                    out['util_pct'] = max(utils)
+                if mem_pcts:
+                    out['mem_pct'] = max(mem_pcts)
+                if temps or utils or mem_pcts:
+                    out['available'] = True
+                    out['source'] = hint if hint.startswith("nvidia:") else "nvidia:auto"
+        except Exception:
+            pass
+    if out.get("available"):
+        return out
+    if hint.startswith("/sys/class/thermal/"):
+        temp = _read_temp_millic(f"{hint.rstrip('/')}/temp")
+        if temp is not None and -20.0 <= temp <= 150.0:
+            _merge_gpu_metric_result(out, _gpu_metric_result(temp_c=float(temp), available=True, source=hint.rstrip('/')))
+        return out
+    if hint.startswith("drm:"):
+        try:
+            _prefix, card_name, kind = hint.split(":", 2)
+        except ValueError:
+            card_name, kind = "", ""
+        for card_dir in _iter_drm_card_dirs():
+            if os.path.basename(card_dir) != card_name:
+                continue
+            if kind == "amdgpu":
+                _merge_gpu_metric_result(out, _gpu_amd_metrics(card_dir))
+                return out
+            if kind == "intel":
+                _merge_gpu_metric_result(out, _gpu_intel_metrics(card_dir, timeout))
+                return out
+            if kind == "rpi":
+                _merge_gpu_metric_result(out, _gpu_metric_result(temp_c=_soc_gpu_temp_fallback(), available=True, source=f"drm:{card_name}:rpi"))
+                return out
+    _merge_gpu_metric_result(out, _linux_gpu_metrics_from_sysfs(timeout))
     return out
 
 def _extract_temp_from_text(text: str) -> Optional[float]:
@@ -733,6 +1263,48 @@ def get_docker_containers_from_engine(socket_path: str, timeout: float) -> Any:
     finally:
         conn.close()
 
+
+def _path_is_unix_socket(path: Optional[str]) -> bool:
+    candidate = str(path or "").strip()
+    if not candidate:
+        return False
+    try:
+        return stat.S_ISSOCK(os.stat(candidate).st_mode)
+    except Exception:
+        return False
+
+
+def list_docker_socket_choices() -> list[str]:
+    choices: list[str] = []
+    seen: set[str] = set()
+
+    def _add(v: Optional[str]) -> None:
+        raw = str(v or "").strip()
+        if not raw:
+            return
+        expanded = os.path.expanduser(raw)
+        if expanded in seen or not _path_is_unix_socket(expanded):
+            return
+        seen.add(expanded)
+        choices.append(expanded)
+
+    docker_host = str(os.environ.get("DOCKER_HOST") or "").strip()
+    if docker_host.startswith("unix://"):
+        _add(docker_host[7:])
+
+    home = os.path.expanduser("~")
+    for candidate in (
+        os.path.join(home, ".docker", "run", "docker.sock"),
+        os.path.join(home, ".orbstack", "run", "docker.sock"),
+        os.path.join(home, ".colima", "default", "docker.sock"),
+        os.path.join(home, ".rd", "docker.sock"),
+        "/var/run/docker.sock",
+        "/run/docker.sock",
+    ):
+        _add(candidate)
+
+    return choices
+
 def _run_command_capture(argv: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         argv,
@@ -761,6 +1333,56 @@ def _virsh_uri_candidates(virsh_uri: Optional[str]) -> list[Optional[str]]:
         seen.add(key)
         out.append(candidate)
     return out
+
+
+def list_virsh_binary_choices() -> list[str]:
+    choices: list[str] = []
+    seen: set[str] = set()
+
+    def _add(v: Optional[str]) -> None:
+        candidate = str(v or "").strip()
+        if not candidate:
+            return
+        resolved = candidate
+        if os.path.sep not in candidate:
+            resolved = shutil.which(candidate) or candidate
+        if resolved in seen:
+            return
+        if os.path.sep in resolved and not (os.path.exists(resolved) and os.access(resolved, os.X_OK)):
+            return
+        if os.path.sep not in resolved and shutil.which(resolved) is None:
+            return
+        seen.add(resolved)
+        choices.append(resolved)
+
+    for candidate in (
+        shutil.which("virsh"),
+        "/opt/homebrew/bin/virsh",
+        "/usr/local/bin/virsh",
+        "/usr/bin/virsh",
+        "virsh",
+    ):
+        _add(candidate)
+
+    return choices
+
+
+def list_virsh_uri_choices(timeout: float = 1.5) -> list[str]:
+    binaries = list_virsh_binary_choices()
+    if not binaries:
+        return []
+
+    choices: list[str] = []
+    seen: set[str] = set()
+    for candidate_uri in ("qemu:///system", "qemu:///session"):
+        for virsh_binary in binaries:
+            probe = _run_command_capture(_virsh_cmd(virsh_binary, candidate_uri, "list", "--all", "--name"), timeout)
+            if probe.returncode == 0:
+                if candidate_uri not in seen:
+                    seen.add(candidate_uri)
+                    choices.append(candidate_uri)
+                break
+    return choices
 
 def _parse_virsh_mem_mib(v: Any) -> int:
     text = str(v or "").strip()
@@ -992,7 +1614,11 @@ def detect_hardware_choices() -> dict[str, Any]:
         'network_ifaces': list_network_interface_choices(),
         'disk_devices': list_disk_device_choices(),
         'cpu_temp_sensors': list_cpu_temp_sensor_choices(),
+        'gpu_sensors': list_gpu_sensor_choices(),
         'fan_sensors': list_fan_sensor_choices(),
+        'docker_sockets': list_docker_socket_choices(),
+        'virsh_binaries': list_virsh_binary_choices(),
+        'virsh_uris': list_virsh_uri_choices(),
     }
 
 __all__ = [
@@ -1001,23 +1627,31 @@ __all__ = [
     "detect_hardware_choices",
     "docker_summary_counts",
     "get_cpu_percent",
+    "get_cpu_temp_reading",
     "get_cpu_temp_c",
     "get_disk_bytes_local",
     "get_disk_temp_c",
     "get_disk_usage_pct",
     "get_docker_containers_from_engine",
     "get_fan_rpm",
+    "get_fan_rpm_reading",
     "get_gpu_metrics",
     "get_home_assistant_addons",
     "get_home_assistant_integrations",
+    "get_home_assistant_logbook_entries",
     "get_mem_percent",
     "get_net_bytes_local",
     "get_uptime_seconds",
     "get_virtual_machines_from_virsh",
     "list_cpu_temp_sensor_choices",
     "list_disk_device_choices",
+    "list_docker_socket_choices",
     "list_fan_sensor_choices",
+    "list_gpu_sensor_choices",
     "list_network_interface_choices",
+    "list_virsh_binary_choices",
+    "list_virsh_uri_choices",
+    "compact_activity_entries",
     "normalize_docker_data",
     "vm_summary_counts",
 ]
