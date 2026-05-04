@@ -20,6 +20,12 @@ Newer ESPHome versions may require LVGL/display updates. Recent ESPHome builds c
 
 Create a local `secrets.yaml` file in this folder before compiling or flashing.
 
+Start from the example:
+
+```bash
+cp Esphome/secrets.example.yaml Esphome/secrets.yaml
+```
+
 Example:
 
 ```yaml

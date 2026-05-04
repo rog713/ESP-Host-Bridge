@@ -124,7 +124,7 @@ ESPHome display:
 
 - Waveshare ESP32-S3 Touch AMOLED 1.64 display module
 - ESPHome `2026.2.0` for the tested release path
-- local `secrets.yaml` based on `secrets.example.yaml`
+- local `Esphome/secrets.yaml` based on `Esphome/secrets.example.yaml`
 
 ## ESPHome Version
 
@@ -144,7 +144,7 @@ Esphome/host-key.yaml
 
 Keep the `Esphome/` folder together when flashing. It contains the YAML and required font/theme support files.
 
-Create your own `Esphome/secrets.yaml` from `secrets.example.yaml` before compiling or flashing. Do not commit real Wi-Fi or API secrets.
+Create your own `Esphome/secrets.yaml` from `Esphome/secrets.example.yaml` before compiling or flashing. Do not commit real Wi-Fi or API secrets.
 
 More detail is in [Esphome/README.md](Esphome/README.md).
 
