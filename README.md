@@ -2,40 +2,24 @@
 
 Host Bridge is a local Web UI and USB CDC agent for ESPHome display devices.
 
-It runs on your Mac or Linux host, reads local metrics and optional service integrations, then sends compact live updates to a connected ESP display over USB serial.
+It runs on a Mac or Ubuntu/Linux host, reads local metrics and optional service integrations, then sends compact live updates to a connected ESP display over USB serial.
 
 ![Host Bridge Web UI](images/webui-dashboard.png)
 
-## Current Release Scope
+## Release Status
 
-This first public release focuses on:
+| Component | Status |
+| --- | --- |
+| macOS installer | Supported |
+| Ubuntu installer | Supported |
+| ESPHome Host-Key YAML | Supported |
+| Home Assistant add-on | Not included in this release |
+| Unraid plugin | Not included in this release |
+| ZimaOS installer | Not included in this release |
 
-- macOS standalone install
-- Ubuntu standalone install
-- one host-aware ESPHome YAML flash target: `Esphome/host-key.yaml`
+## What It Shows
 
-Home Assistant add-on, Unraid plugin, and ZimaOS installer support are planned for a later public release.
-
-## Features
-
-### Host-Aware Display
-
-The ESPHome display config is now host-aware. A single public YAML can adapt its display mode from the Host Bridge data it receives.
-
-Supported display modes in the current firmware:
-
-- Standalone
-- Home Assistant
-- Unraid
-- ZimaOS
-
-Only the standalone Mac/Ubuntu Host Bridge installers are included in this first public release.
-
-The display UI includes dynamic page dots. The page indicator updates to match the pages available for the current host mode and data source, so navigation stays aligned as features such as media, Pi-hole, workloads, and charts become available.
-
-### Live Host Metrics
-
-Host Bridge can send:
+Host Bridge can send live host telemetry to the ESP display:
 
 - CPU usage
 - memory usage
@@ -44,25 +28,42 @@ Host Bridge can send:
 - disk usage
 - disk temperature where available
 - CPU temperature where available
-- GPU temperature/utilization where available
+- GPU temperature and utilization where available
 - fan sensor data where available
+- Docker container status where available
+- VM status where available
 
-The display includes dynamic chart views for temperature and host activity telemetry, including CPU, disk, GPU, and network-focused views where data is available.
+The display includes dynamic chart pages for temperature and host activity telemetry, including CPU, disk, GPU, and network-focused views when those data sources are available.
 
 ![Network telemetry on the ESP display](images/host-bridge-photo-1.jpg)
 
-### Media Integrations
+## Host-Aware Display
+
+The public ESPHome config is host-aware. One YAML can adapt its pages and labels from the Host Bridge data it receives.
+
+Supported display modes:
+
+- Standalone
+- Home Assistant
+- Unraid
+- ZimaOS
+
+The current public installers are for Standalone mode on macOS and Ubuntu. Home Assistant, Unraid, and ZimaOS installer paths are kept out of this release until they are ready for public setup.
+
+The display also uses dynamic page dots. The page indicator updates to match the pages available for the current host mode and enabled data sources, so navigation stays aligned as media, Pi-hole, workloads, and charts become available.
+
+## Media
 
 Optional media polling supports:
 
 - Plex
 - Jellyfin
 
-The ESP display can show playback state, titles, progress, and artwork when the integration is configured and the host can serve the artwork to the display.
+When configured, the ESP display can show playback state, title, progress, and artwork.
 
 ![Plex now playing on the ESP display](images/host-bridge-photo-2.jpg)
 
-### Pi-hole Integration
+## Pi-hole
 
 Optional Pi-hole support includes:
 
@@ -72,19 +73,13 @@ Optional Pi-hole support includes:
 - disable blocking
 - restart DNS
 
-Control actions are exposed through Host Bridge and can be triggered from the display UI when configured.
+Control actions are exposed through Host Bridge and can be triggered from the ESP display when configured.
 
 ![Pi-hole status on the ESP display](images/host-bridge-photo-3.jpg)
 
-### Workloads
+## Speed Profiles
 
-Host Bridge can show Docker container and VM status where the host exposes those APIs/tools.
-
-Docker and VM support are optional. If a host does not expose a data source, the UI stays available and those sections simply remain unavailable or empty.
-
-### Speed Profiles
-
-The Web UI includes speed profiles for polling cadence:
+The Web UI includes polling profiles:
 
 - Standard
 - Sport
@@ -93,7 +88,7 @@ The Web UI includes speed profiles for polling cadence:
 
 Standard, Sport, and Ludicrous apply preset polling intervals. Manual allows custom interval tuning.
 
-### ESPHome Sensors And Web Portal
+## ESPHome Entities And Web Server
 
 The ESPHome device exposes useful entities to Home Assistant, including:
 
@@ -109,9 +104,9 @@ The ESPHome device exposes useful entities to Home Assistant, including:
 - display sleep timeout
 - host CPU, memory, uptime, disk, GPU, network, Docker, and VM summary sensors where available
 
-The screensaver and display sleep timers can be adjusted from Home Assistant or from the ESP device web portal.
+The screensaver and display sleep timers can be adjusted from Home Assistant or from the ESP device web server.
 
-The ESP also serves its own local web server. The portal exposes device settings, diagnostics, and Host Bridge controls such as requesting a host refresh or waking the host when a wake target is configured.
+The ESP web server exposes device settings, diagnostics, and Host Bridge controls such as requesting a host refresh or waking the host when a wake target is configured.
 
 The Wake Host button uses Wake-on-LAN. It is shown when a wake target MAC address is configured, and it sends a magic packet to that target from the Host Bridge machine.
 
@@ -123,7 +118,7 @@ Host Bridge:
 - Python 3.9+ with `venv` support
 - a USB serial connection to the ESP display
 
-On macOS, use a full Python install from python.org or Homebrew. The system-provided Python on a fresh Mac may not include `venv`, which is required for the installer.
+On macOS, use a full Python install from python.org or Homebrew. The system-provided Python on a fresh Mac may not include `venv`, which is required by the installer.
 
 ESPHome display:
 
@@ -149,7 +144,9 @@ Esphome/host-key.yaml
 
 Keep the `Esphome/` folder together when flashing. It contains the YAML and required font/theme support files.
 
-Create your own `Esphome/secrets.yaml` from `secrets.example.yaml` before compiling or flashing.
+Create your own `Esphome/secrets.yaml` from `secrets.example.yaml` before compiling or flashing. Do not commit real Wi-Fi or API secrets.
+
+More detail is in [Esphome/README.md](Esphome/README.md).
 
 ## Ubuntu Install
 
