@@ -12,7 +12,6 @@ It runs on a Mac or Ubuntu/Linux host, reads local metrics and optional service 
 | --- | --- |
 | macOS installer | Supported |
 | Ubuntu installer | Supported |
-| ESPHome Host-Key YAML | Supported |
 | Home Assistant add-on | Not included in this release |
 | Unraid plugin | Not included in this release |
 | ZimaOS installer | Not included in this release |
