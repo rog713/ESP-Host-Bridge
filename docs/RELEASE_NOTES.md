@@ -81,7 +81,7 @@ switched.
    Open the web page and set its password.
 2. Install firmware 1.0.0 on the display by hand, once: download mode (hold BOOT while plugging in), back up the whole
    flash, then esptool writes the full archive (bootloader, partition table, ota_data_initial, app). The commands are
-   in the [README](../README.md#put-the-firmware-on-a-display-for-the-first-time).
+   in the [README](../README.md#updating-the-display).
 3. Start the agent again. In the Firmware tab, set the Wake Host network and check the display settings.
 4. From then on, install updates from the Firmware tab.
 
