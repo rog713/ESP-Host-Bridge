@@ -60,19 +60,19 @@ visit sets a password, and every new browser signs in.
 **Mac**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/host-bridge/core/install-mac.sh | bash
+curl -fsSL https://raw.githubusercontent.com/rog713/Host-Bridge/main/host-bridge/core/install-mac.sh | bash
 ```
 
 **Ubuntu**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/host-bridge/core/install-ubuntu.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/rog713/Host-Bridge/main/host-bridge/core/install-ubuntu.sh | sudo bash
 ```
 
 **Unraid:** Plugins › Install Plugin, with the `.plg` link from the
-[Unraid releases](https://github.com/rog713/ESP-Host-Bridge-Unraid/releases).
+[Unraid releases](https://github.com/rog713/Host-Bridge-Unraid/releases).
 
-**Home Assistant:** add the repository `https://github.com/rog713/ESP-Host-Bridge-Addon` and install ESP Host Bridge.
+**Home Assistant:** add the repository `https://github.com/rog713/Host-Bridge-Addon` and install ESP Host Bridge.
 
 Then open `http://<host>:8654`, set the password, pick the display's serial port in Setup (or leave it blank to find it
 by itself) and start the agent. Installer options and service commands: [host-bridge/core/README.md](host-bridge/core/README.md).
@@ -106,7 +106,7 @@ right.
 <img src="images/page-updating.png" width="300" align="right" alt="The display while it updates">
 
 Open the **Firmware** tab in the Host Bridge web page, add the release zip (from
-[Releases](https://github.com/rog713/ESP-Host-Bridge/releases)) and install it. The display updates over the USB cable
+[Releases](https://github.com/rog713/Host-Bridge/releases)) and install it. The display updates over the USB cable
 and goes back to its old firmware by itself if the new one does not start.
 
 The same tab sets the display's brightness, screensaver and sleep times, and the Wi-Fi network it uses to wake the host.

@@ -2,7 +2,7 @@ name: "ESP Host Bridge"
 version: "5.0.0"
 slug: "esp_host_bridge"
 description: "USB CDC bridge and host telemetry web UI for ESP display devices."
-url: "https://github.com/rog713/ESP-Host-Bridge-Addon"
+url: "https://github.com/rog713/Host-Bridge-Addon"
 homeassistant: "2024.1.0"
 startup: services
 boot: auto

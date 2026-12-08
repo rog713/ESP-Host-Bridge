@@ -30,6 +30,6 @@ esp_host_bridge = ["host_ui.css", "host_ui.js", "display_panel/*.js", "display_p
                    "pages_editor/*.js", "pages_editor/*.css", "pages_editor/*.ttf"]
 
 [project.urls]
-Homepage = "https://github.com/rog713/ESP-Host-Bridge"
-Repository = "https://github.com/rog713/ESP-Host-Bridge.git"
-Issues = "https://github.com/rog713/ESP-Host-Bridge/issues"
+Homepage = "https://github.com/rog713/Host-Bridge"
+Repository = "https://github.com/rog713/Host-Bridge.git"
+Issues = "https://github.com/rog713/Host-Bridge/issues"

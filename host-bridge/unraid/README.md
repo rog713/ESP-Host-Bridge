@@ -138,7 +138,7 @@ The Unraid plugin installs files under:
 
 In Unraid, go to `Plugins` -> `Install Plugin` and paste the release `.plg` URL:
 
-- `https://github.com/rog713/ESP-Host-Bridge-Unraid/releases/download/<version>/esp-host-bridge.plg`
+- `https://github.com/rog713/Host-Bridge-Unraid/releases/download/<version>/esp-host-bridge.plg`
 
 After install:
 

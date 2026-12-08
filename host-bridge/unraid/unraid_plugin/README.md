@@ -60,7 +60,7 @@ That script validates the tree, builds once locally, pushes `main`, creates tag 
 
 In Unraid, go to `Plugins` -> `Install Plugin` and paste:
 
-- `https://github.com/rog713/ESP-Host-Bridge-Unraid/releases/download/v<version>/esp-host-bridge.plg`
+- `https://github.com/rog713/Host-Bridge-Unraid/releases/download/v<version>/esp-host-bridge.plg`
 
 Then open `Tools` -> `ESP Host Bridge` and use `Open Web UI` to finish the bridge configuration. The first visit to
 the web page sets its password. The web page's Firmware tab installs Host Key display releases over USB; Host Bridge
