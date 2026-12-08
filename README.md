@@ -7,7 +7,7 @@ page handles setup, page layout and firmware updates.
 
 ![Three Host Key displays in a rack](images/pi-key-enclosure-photo.jpg)
 
-The current release is **Host Bridge 5.0.0** and **Host Key firmware 1.1.0**, built on ESP-IDF instead of ESPHome.
+The current release is **Host Bridge 5.1.0** and **Host Key firmware 1.1.0**, built on ESP-IDF instead of ESPHome.
 See [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md) for what changed.
 
 ## Why ESP-IDF
@@ -116,36 +116,22 @@ The same tab sets the display's brightness, screensaver and sleep times, and the
 <details>
 <summary>First install on a display still running ESPHome</summary>
 
-A display still on ESPHome cannot be reset over USB by esptool, so the first install is done by hand. After that, every
-update goes through the Firmware tab.
+1. Open the **Firmware** tab and add the release zip.
+2. Unplug the display. Hold its BOOT button, plug it in, then let go.
+3. In **First install**, choose the release and click **First install**. Host Bridge clears ESPHome's settings, writes
+   the release and restarts the display. There is no way back to ESPHome afterwards.
+4. If Setup names the display's old ESPHome port, clear it so Host Bridge finds the display.
+5. Set the Wake Host network in the Firmware tab (it used to be built into the ESPHome image).
 
-You need a release zip. It holds `SHA256SUMS`, `bootloader.bin`, `partition-table.bin`, `ota_data_initial.bin` and
-`host_key.bin`. You also need esptool 4.x. It is installed with Host Bridge on a Mac or Ubuntu
-(`<install dir>/.venv/bin/python3 -m esptool`), or use `pip install "esptool>=4.10,<5"`. Below, `esptool` stands for
-that command and `PORT` for the display's port.
+From then on, every update goes through the Firmware tab.
 
-1. Unzip the release and check it: `shasum -a 256 -c --ignore-missing SHA256SUMS` (or `sha256sum` on Linux).
-2. Stop the agent in the Host Bridge page, so the port is free.
-3. Unplug the display. Hold its BOOT button, plug it in, then let go. It now shows up as Espressif's
-   "USB JTAG/serial debug unit" (`/dev/cu.usbmodem…` on a Mac, `/dev/ttyACM…` on Linux).
-4. Back up the whole flash. This file is the only way back to the ESPHome firmware:
+Without Host Bridge, esptool 4.x does the same with the unzipped release, the display held in download mode as above:
 
-   ```bash
-   esptool --chip esp32s3 --port PORT --after no_reset read_flash 0 0x1000000 host-key-esphome-backup.bin
-   ```
-
-5. Clear the settings and crash-record areas (they hold leftovers of ESPHome's layout), then write the release:
-
-   ```bash
-   esptool --chip esp32s3 --port PORT --after no_reset erase_region 0xc000 0x14000
-   esptool --chip esp32s3 --port PORT --after no_reset erase_region 0xe20000 0x40000
-   esptool --chip esp32s3 --port PORT --after watchdog_reset write_flash \
-     0x0 bootloader.bin 0x8000 partition-table.bin 0x9000 ota_data_initial.bin 0x20000 host_key.bin
-   ```
-
-6. The display restarts on the new firmware. Start the agent again. The Firmware tab now shows its version.
-7. In the Firmware tab, set the Wake Host network (it used to be built into the ESPHome image).
-
-To go back to ESPHome, put the display in download mode again and write the backup: `write_flash 0 host-key-esphome-backup.bin`.
+```bash
+esptool --chip esp32s3 --port PORT --after no_reset erase_region 0xc000 0x14000
+esptool --chip esp32s3 --port PORT --after no_reset erase_region 0xe20000 0x40000
+esptool --chip esp32s3 --port PORT --after watchdog_reset write_flash \
+  0x0 bootloader.bin 0x8000 partition-table.bin 0x9000 ota_data_initial.bin 0x20000 host_key.bin
+```
 
 </details>

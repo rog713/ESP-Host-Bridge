@@ -47,6 +47,20 @@ def get_display_ports() -> list[str]:
     except Exception:
         return []
 
+USB_SERIAL_JTAG_PID = 0x1001
+
+
+def get_download_ports() -> list[str]:
+    """Espressif USB-Serial-JTAG ports: a display held in download mode (BOOT pressed while it is plugged in) shows up
+    as one, and so does a display already running this firmware."""
+    if list_ports is None:
+        return []
+    try:
+        return sorted(p.device for p in list_ports.comports()
+                      if getattr(p, "vid", None) == ESPRESSIF_VID and getattr(p, "pid", None) == USB_SERIAL_JTAG_PID)
+    except Exception:
+        return []
+
 def list_serial_port_choices() -> list[str]:
     choices: list[str] = []
     seen: set[str] = set()

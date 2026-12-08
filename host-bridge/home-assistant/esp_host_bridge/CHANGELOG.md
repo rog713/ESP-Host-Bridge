@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.1.0
+
+- Firmware tab: First install moves a display from ESPHome to Host Key firmware (hold BOOT while plugging it in).
+- Recovery restarts the display when it writes nothing, instead of leaving it in download mode.
+
 ## 5.0.0
 
 - Host Bridge 5.0.0, for Host Key display firmware 1.0.0 (ESP-IDF). Displays still on ESPHome keep their telemetry.

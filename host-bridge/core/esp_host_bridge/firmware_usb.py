@@ -38,6 +38,7 @@ RECOVERY_LAYOUT = (
 PARTITION_TABLE_ADDR = 0x8000
 PARTITION_TABLE_LEN = 0xC00
 NVS_REGION = (0xC000, 0x14000)
+COREDUMP_REGION = (0xE20000, 0x40000)
 
 
 class Link(Protocol):
@@ -311,7 +312,25 @@ def recovery_command(esptool: list[str], port: str, build_dir: Path, with_bootlo
             "write_flash", *files]
 
 
+def reset_command(esptool: list[str], port: str) -> list[str]:
+    """Leaves the ROM loader that read_table_command stays in, when nothing is written: the display restarts its
+    firmware."""
+    return [*esptool, "--chip", "esp32s3", "--port", port, "--before", "no_reset", "--after", "watchdog_reset",
+            "read_mac"]
+
+
 def erase_settings_command(esptool: list[str], port: str) -> list[str]:
     """Erases NVS (settings, Wi-Fi for Wake Host, the page layout): the display starts on its defaults."""
     return [*esptool, "--chip", "esp32s3", "--port", port, "--before", "default_reset", "--after", "no_reset",
             "erase_region", hex(NVS_REGION[0]), hex(NVS_REGION[1])]
+
+
+def first_install_commands(esptool: list[str], port: str, build_dir: Path) -> list[list[str]]:
+    """The esptool commands that move a display from ESPHome (held in download mode) to this firmware: NVS and the
+    core dump region are erased (ESPHome's layout leaves other data there), then the whole build is written with its
+    bootloader. Run check_archive(with_bootloader=True) first, and refuse a display that already has this table."""
+    def erase(start: int, size: int) -> list[str]:
+        return [*esptool, "--chip", "esp32s3", "--port", port, "--before", "default_reset", "--after", "no_reset",
+                "erase_region", hex(start), hex(size)]
+    return [erase(*NVS_REGION), erase(*COREDUMP_REGION),
+            recovery_command(esptool, port, build_dir, with_bootloader=True)]

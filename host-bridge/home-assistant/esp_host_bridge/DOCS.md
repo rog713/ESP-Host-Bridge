@@ -16,10 +16,10 @@ Use this add-on when Home Assistant, the ESP device, and the host resources you 
 
 ## The display
 
-Host Bridge 5.0.0 is made for Host Key display firmware 1.0.0, which talks to Host Bridge only over USB. The Firmware
-tab installs display releases over USB (with automatic rollback), reads crash records, and holds the display's settings
-and its Wake Host network. A display still on ESPHome keeps its telemetry but gets no firmware actions. The add-on does
-not build ESPHome firmware.
+Host Bridge 5.x is made for Host Key display firmware 1.x, which talks to Host Bridge only over USB. The Firmware tab
+installs display releases over USB (with automatic rollback), reads crash records, and holds the display's settings and
+its Wake Host network. A display still on ESPHome keeps its telemetry; its First install card moves it to Host Key
+firmware. The add-on does not build ESPHome firmware.
 
 ## Data sources
 

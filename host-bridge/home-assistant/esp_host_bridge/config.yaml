@@ -1,5 +1,5 @@
 name: "ESP Host Bridge"
-version: "5.0.0"
+version: "5.1.0"
 slug: "esp_host_bridge"
 description: "USB CDC bridge and host telemetry web UI for ESP display devices."
 url: "https://github.com/rog713/Host-Bridge-Addon"

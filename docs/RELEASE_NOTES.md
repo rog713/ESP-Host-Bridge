@@ -1,3 +1,15 @@
+# Host Bridge 5.1.0
+
+- **First install** in the Firmware tab moves a display from ESPHome to Host Key firmware. Unplug the display, hold its
+  BOOT button, plug it in and let go, then choose the release and click First install. Host Bridge finds the display,
+  clears ESPHome's settings, writes the release and restarts it. A display that already runs Host Key firmware is
+  refused and restarted. No way back to ESPHome afterwards.
+- Recovery restarts the display when it writes nothing, instead of leaving it in download mode.
+- The repositories are now Host-Bridge, Host-Bridge-Addon and Host-Bridge-Unraid. Old links redirect.
+
+Works with Host Key firmware 1.0.0 and 1.1.0. Home Assistant offers 5.1.0 as an update to 5.0.0; on Unraid install the
+new `.plg` from the release.
+
 # Host Key firmware 1.1.0
 
 - **Bezel Test** in the display's Settings: an alignment pattern for fitting the display in a housing. It has frames at

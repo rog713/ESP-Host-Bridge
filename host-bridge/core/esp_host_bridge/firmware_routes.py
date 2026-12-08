@@ -1,8 +1,9 @@
 """The Firmware tab: its routes and its HTML.
 
 What the tab offers follows the display's DEV: its CAPS decide which actions show. A display that sends no DEV (the
-ESPHome firmware) keeps its telemetry and gets no firmware actions, except recovery with esptool, which checks the
-display's partition table before it writes anything (an ESPHome display's differs, so nothing is written).
+ESPHome firmware) keeps its telemetry and gets no firmware actions, except the first install: held in download mode,
+it is found by its USB-Serial-JTAG and esptool writes a whole build. Recovery checks the display's partition table
+before it writes anything (an ESPHome display's differs, so nothing is written).
 
 The display's settings, its Wake Host Wi-Fi network and WAKE go to the agent as commands on its standard input
 (display_jobs.py); the display answers with CFG, which the page reads back from /api/firmware.
@@ -15,6 +16,7 @@ import html
 from typing import Any, Callable, Dict
 
 from .firmware_manager import MAX_UPLOAD, FirmwareError, FirmwareStore, Recovery, esptool_command
+from .serial import get_download_ports
 
 # The SET fields the page offers (contracts/hb1/README.md "Host to display"): label, kind, lowest, highest. Brightness
 # starts at 10, the floor of the display's own slider (0 would leave the screen dark). The screensaver's particle count
@@ -167,6 +169,30 @@ def register_firmware_routes(app: Any, pub: Any, store: FirmwareStore, recovery:
             return fail(str(e))
         return jsonify({"ok": True})
 
+    @app.post("/api/firmware/first-install")
+    def api_firmware_first_install() -> Any:
+        body = request.get_json(silent=True) or {}
+        if pub.display_feed.jobs().get("update", {}).get("phase") in ("sending", "confirming"):
+            return fail("An update is running")
+        try:
+            build_dir = store.path(str(body.get("release") or ""))
+            ports = get_download_ports()
+            if not ports:
+                raise FirmwareError("No display in download mode: unplug it, hold BOOT, plug it in, then let go")
+            if len(ports) > 1:
+                raise FirmwareError(f"{len(ports)} Espressif USB-Serial-JTAG devices are plugged in: leave only the "
+                                    "display to install")
+            was_running = pub.agent_running()
+
+            def start_agent() -> None:
+                if was_running:
+                    pub.start(load_cfg())
+
+            recovery.start(build_dir, ports[0], False, pub.stop, start_agent, first_install=True)
+        except FirmwareError as e:
+            return fail(str(e))
+        return jsonify({"ok": True})
+
     @app.post("/api/display/settings")
     def api_display_settings() -> Any:
         why = needs("settings")
@@ -269,6 +295,16 @@ def render_firmware_html() -> str:
   <div class="actions"><button id="fwCoreBtn" class="secondary" type="button" disabled>Read and save</button></div>
   <div id="fwCoreNote" class="hint" aria-live="polite"></div>
   <ul id="fwCoreList" class="fw-core-list"></ul>
+</div>
+<div class="card fw-card" id="fwFirstCard">
+  <div class="card-title"><span class="mdi mdi-chip" aria-hidden="true"></span> First install</div>
+  <div class="hint">For a display still on ESPHome. Unplug it, hold its BOOT button, plug it in, then let go. Add the
+  release zip above, choose it here and click First install. Host Bridge stops its agent, clears ESPHome's settings,
+  writes the release and starts the agent again. There is no way back to ESPHome afterwards.</div>
+  <div class="row"><label for="fwFirstRelease">Release</label><div><select id="fwFirstRelease"></select></div></div>
+  <div class="actions"><button id="fwFirstBtn" class="danger" type="button" disabled>First install</button></div>
+  <div id="fwFirstNote" class="hint" aria-live="polite"></div>
+  <pre id="fwFirstLog" class="fw-log" hidden></pre>
 </div>
 <div class="card fw-card" id="fwRecoverCard">
   <div class="card-title"><span class="mdi mdi-lifebuoy" aria-hidden="true"></span> Recovery</div>

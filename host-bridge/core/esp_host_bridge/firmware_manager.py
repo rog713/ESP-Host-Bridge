@@ -187,7 +187,7 @@ class Recovery:
         return self._thread is not None and self._thread.is_alive()
 
     def start(self, build_dir: Path, port: str, erase_settings: bool, stop_agent: Callable[[], Any],
-              start_agent: Callable[[], Any]) -> None:
+              start_agent: Callable[[], Any], first_install: bool = False) -> None:
         if self.running():
             raise FirmwareError("A recovery is already running")
         esptool = esptool_command()
@@ -196,12 +196,14 @@ class Recovery:
         if not port:
             raise FirmwareError("No serial port is set or in use: choose the display's port in Setup first")
         try:
-            fw.check_archive(build_dir)
+            fw.check_archive(build_dir, with_bootloader=first_install)
         except ValueError as e:
-            raise FirmwareError(f"This release cannot recover a display: {e}") from None
-        self._set(phase="running", text="Stopping Host Bridge's agent", log=[], started=time.time())
+            raise FirmwareError(f"This release cannot be written by esptool: {e}") from None
+        kind = "first" if first_install else "recover"
+        self._set(phase="running", kind=kind, text="Stopping Host Bridge's agent", log=[], started=time.time())
         self._thread = threading.Thread(target=self._work, name="hb-recover", daemon=True,
-                                        args=(esptool, build_dir, port, erase_settings, stop_agent, start_agent))
+                                        args=(esptool, build_dir, port, erase_settings, stop_agent, start_agent,
+                                              first_install))
         self._thread.start()
 
     def _set(self, **fields: Any) -> None:
@@ -223,7 +225,7 @@ class Recovery:
         return done
 
     def _work(self, esptool: List[str], build_dir: Path, port: str, erase_settings: bool,
-              stop_agent: Callable[[], Any], start_agent: Callable[[], Any]) -> None:
+              stop_agent: Callable[[], Any], start_agent: Callable[[], Any], first_install: bool = False) -> None:
         ok, message = False, ""
         try:
             stop_agent()
@@ -234,17 +236,32 @@ class Recovery:
                 done = self._esptool(fw.read_table_command(esptool, port, table))
                 if done.returncode != 0 or not table.is_file():
                     raise FirmwareError("esptool could not reach the display (is it plugged in, on this port?)")
-                if not fw.same_partition_table((build_dir / "partition-table.bin").read_bytes(), table.read_bytes()):
+                same = fw.same_partition_table((build_dir / "partition-table.bin").read_bytes(), table.read_bytes())
+                if first_install == same:
+                    self._esptool(fw.reset_command(esptool, port))
+                if first_install and same:
+                    raise FirmwareError("This display already runs Host Key firmware: nothing written (use Install "
+                                        "or Recovery)")
+                if not first_install and not same:
                     raise FirmwareError("This release's partition table differs from the display's: nothing written "
                                         "(an ESPHome display, or another board?)")
-            if erase_settings:
-                self._say("Erasing the display's settings")
-                if self._esptool(fw.erase_settings_command(esptool, port)).returncode != 0:
-                    raise FirmwareError("esptool could not erase the settings")
-            self._say("Writing the firmware")
-            if self._esptool(fw.recovery_command(esptool, port, build_dir)).returncode != 0:
-                raise FirmwareError("esptool could not write the firmware")
-            ok, message = True, "Written; the display restarts into it"
+            if first_install:
+                steps = ("Erasing ESPHome's settings", "Erasing the crash record area", "Writing the firmware")
+                for text, cmd in zip(steps, fw.first_install_commands(esptool, port, build_dir)):
+                    self._say(text)
+                    if self._esptool(cmd).returncode != 0:
+                        raise FirmwareError(f"esptool failed: {text.lower()}")
+                ok, message = True, ("Written; the display restarts into Host Key firmware. If Setup names the old "
+                                     "ESPHome port, clear it so Host Bridge finds the display")
+            else:
+                if erase_settings:
+                    self._say("Erasing the display's settings")
+                    if self._esptool(fw.erase_settings_command(esptool, port)).returncode != 0:
+                        raise FirmwareError("esptool could not erase the settings")
+                self._say("Writing the firmware")
+                if self._esptool(fw.recovery_command(esptool, port, build_dir)).returncode != 0:
+                    raise FirmwareError("esptool could not write the firmware")
+                ok, message = True, "Written; the display restarts into it"
         except FirmwareError as e:
             message = str(e)
         except Exception as e:  # noqa: BLE001

@@ -2256,19 +2256,22 @@ function initFirmwareTab() {
       (c.running_build && c.running_build !== c.build ? ' (the display went back to ' + escapeHtml(c.running_fw || '?') + ')' : '') + ', saved ' +
       escapeHtml(new Date((c.saved_at || 0) * 1000).toLocaleString()) + '</li>').join('');
 
-    const sel = $('fwRecoverRelease');
     const whole = releases.filter((r) => r.recoverable);
-    const keep = sel.value;
-    sel.innerHTML = whole.length ? whole.map((r) => '<option value="' + escapeHtml(r.id) + '">' + escapeHtml(r.version + ' ' + r.build) + '</option>').join('')
-      : '<option value="">No whole archive added</option>';
-    if (keep && whole.some((r) => r.id === keep)) sel.value = keep;
     const rec = s.recovery || {};
-    $('fwRecoverBtn').disabled = !whole.length || !s.esptool || rec.phase === 'running' || updating;
-    if (rec.phase) note('fwRecoverNote', rec.text, rec.phase === 'failed');
-    else if (!s.esptool) note('fwRecoverNote', 'esptool is not installed where Host Bridge runs (pip install esptool).', false);
-    const log = $('fwRecoverLog');
-    log.hidden = !(rec.log && rec.log.length);
-    log.textContent = (rec.log || []).join('\n');
+    for (const [card, kind] of [['fwRecover', 'recover'], ['fwFirst', 'first']]) {
+      const sel = $(card + 'Release');
+      const keep = sel.value;
+      sel.innerHTML = whole.length ? whole.map((r) => '<option value="' + escapeHtml(r.id) + '">' + escapeHtml(r.version + ' ' + r.build) + '</option>').join('')
+        : '<option value="">No whole archive added</option>';
+      if (keep && whole.some((r) => r.id === keep)) sel.value = keep;
+      $(card + 'Btn').disabled = !whole.length || !s.esptool || rec.phase === 'running' || updating;
+      const mine = rec.phase && (rec.kind || 'recover') === kind;
+      if (mine) note(card + 'Note', rec.text, rec.phase === 'failed');
+      else if (!s.esptool) note(card + 'Note', 'esptool is not installed where Host Bridge runs (pip install esptool).', false);
+      const log = $(card + 'Log');
+      log.hidden = !(mine && rec.log && rec.log.length);
+      log.textContent = mine ? (rec.log || []).join('\n') : '';
+    }
   }
 
   async function refresh() {
@@ -2317,6 +2320,11 @@ function initFirmwareTab() {
     if (!id || !window.confirm('Recover the display with ' + id + '? Host Bridge stops its agent, writes the firmware with esptool, and starts it again.' +
       (erase ? ' The display\'s settings, Wi-Fi and pages will be erased.' : ''))) return;
     act('fwRecoverNote', () => call('POST', base + '/recover', { release: id, erase_settings: erase }));
+  });
+  $('fwFirstBtn').addEventListener('click', () => {
+    const id = $('fwFirstRelease').value;
+    if (!id || !window.confirm('Install ' + id + ' on a display held in download mode? Host Bridge stops its agent, clears ESPHome\'s settings and writes the release. There is no way back to ESPHome.')) return;
+    act('fwFirstNote', () => call('POST', base + '/first-install', { release: id }));
   });
   $('fwWakeBtn').addEventListener('click', () => act('fwDisplayNote', () => call('POST', displayBase + '/wake', {}), 'Wake sent'));
   const brightSlider = $('fwSetBRIGHT');

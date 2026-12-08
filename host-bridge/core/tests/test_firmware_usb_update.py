@@ -308,6 +308,21 @@ class RecoveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fw.check_archive(build)
 
+    def test_first_install_clears_esphome_leftovers_then_writes_everything(self) -> None:
+        csv = Path(__file__).resolve().parents[3] / "firmware" / "app" / "partitions.csv"
+        rows = {r.split(",")[0].strip(): (int(r.split(",")[3], 16), int(r.split(",")[4], 16))
+                for r in csv.read_text().splitlines() if r.strip() and not r.startswith("#")}
+        self.assertEqual(fw.COREDUMP_REGION, rows["coredump"])
+        with tempfile.TemporaryDirectory() as tmp:
+            build = self.archive(tmp)
+            nvs, core, write = fw.first_install_commands(["esptool"], "/dev/ttyACM0", build)
+            self.assertEqual(nvs[-3:], ["erase_region", "0xc000", "0x14000"])
+            self.assertEqual(core[-3:], ["erase_region", "0xe20000", "0x40000"])
+            self.assertEqual(write[write.index("write_flash") + 1::2], ["0x0", "0x8000", "0x9000", "0x20000"])
+            self.assertIn("watchdog_reset", write)
+            reset = fw.reset_command(["esptool"], "/dev/ttyACM0")
+            self.assertEqual(reset[reset.index("--after") + 1], "watchdog_reset")
+
     def test_partition_table_must_match(self) -> None:
         self.assertTrue(fw.same_partition_table(b"\xaa\x50" + b"x" * 100, b"\xaa\x50" + b"x" * 100 + b"\xff" * 50))
         self.assertFalse(fw.same_partition_table(b"\xaa\x50" + b"x" * 100, b"\xaa\x50" + b"y" * 100))

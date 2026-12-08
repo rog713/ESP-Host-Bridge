@@ -373,6 +373,38 @@ class StoreTests(unittest.TestCase):
             wrote = any("write_flash" in c for c in calls)
             self.assertEqual(wrote, want == "done")
             self.assertEqual(any("erase_region" in c for c in calls), want == "done")
+            self.assertEqual(any("read_mac" in c for c in calls), want == "failed")
+
+
+    def test_first_install_refuses_a_host_key_display_and_writes_an_esphome_one(self) -> None:
+        release = self.store.add("build.zip", self.archive_zip(make_image()))
+        build_dir = self.store.path(release["id"])
+        for table, want in ((b"\xaa" * 3072, "failed"), (b"\xbb" * 3072, "done")):
+            calls: list[list[str]] = []
+
+            def run(cmd, **kw):
+                calls.append(cmd)
+                if "read_flash" in cmd:
+                    Path(cmd[-1]).write_bytes(table)
+                return subprocess.CompletedProcess(cmd, 0, "ok", "")
+
+            agent = []
+            recovery = firmware_manager.Recovery(run=run)
+            with patch.object(firmware_manager, "esptool_command", return_value=["esptool"]), \
+                    patch.object(firmware_manager.time, "sleep"):
+                recovery.start(build_dir, "/dev/cu.test", False, lambda: agent.append("stop"),
+                               lambda: agent.append("start"), first_install=True)
+                recovery._thread.join(5)
+            status = recovery.status()
+            self.assertEqual((status["phase"], status["kind"]), (want, "first"), status)
+            self.assertEqual(agent, ["stop", "start"])
+            self.assertEqual(any("read_mac" in c for c in calls), want == "failed")
+            erased = [c[-2] for c in calls if "erase_region" in c]
+            self.assertEqual(erased, ["0xc000", "0xe20000"] if want == "done" else [])
+            writes = [c for c in calls if "write_flash" in c]
+            self.assertEqual(len(writes), 1 if want == "done" else 0)
+            if writes:
+                self.assertEqual(writes[0][writes[0].index("write_flash") + 1], "0x0")
 
 
 class RouteTests(unittest.TestCase):
@@ -426,6 +458,25 @@ class RouteTests(unittest.TestCase):
         bad = self.client.post("/api/firmware/releases", data={"file": (io.BytesIO(b"nope" * 100), "x.bin")},
                                content_type="multipart/form-data")
         self.assertEqual(bad.status_code, 400)
+
+    def test_first_install_needs_exactly_one_display_in_download_mode(self) -> None:
+        from esp_host_bridge import firmware_routes
+        release = self.client.post("/api/firmware/releases", data={"file": (io.BytesIO(
+            StoreTests.archive_zip(None, make_image())), "build.zip")},
+            content_type="multipart/form-data").get_json()["release"]["id"]
+        for ports, status, words in (([], 409, "download mode"), (["/dev/a", "/dev/b"], 409, "leave only"),
+                                     (["/dev/a"], 200, "")):
+            started: list = []
+            with patch.object(firmware_routes, "get_download_ports", return_value=ports), \
+                    patch.object(firmware_manager.Recovery, "start",
+                                 lambda self, *a, **kw: started.append((a, kw))):
+                resp = self.client.post("/api/firmware/first-install", json={"release": release})
+            self.assertEqual(resp.status_code, status, resp.get_json())
+            self.assertIn(words, resp.get_json().get("message", ""))
+            self.assertEqual(len(started), 1 if status == 200 else 0)
+            if started:
+                self.assertEqual(started[0][0][1], "/dev/a")
+                self.assertTrue(started[0][1]["first_install"])
 
     def test_timeout_names(self) -> None:
         from esp_host_bridge.firmware_routes import duration_text
