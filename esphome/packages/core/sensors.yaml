@@ -1,0 +1,26 @@
+  - platform: wifi_signal
+    id: esp_wifi_rssi_dbm
+    name: "WiFi Signal"
+    entity_category: diagnostic
+    unit_of_measurement: "dBm"
+    update_interval: 30s
+    web_server:
+      sorting_group_id: ws_group_network_diagnostics
+      sorting_weight: 30
+
+  - platform: template
+    id: diag_host_rx_age_seconds
+    name: "Host RX Age"
+    entity_category: diagnostic
+    unit_of_measurement: "s"
+    accuracy_decimals: 0
+    state_class: measurement
+    lambda: |-
+      const uint32_t last_rx = id(host_serial_last_ms);
+      if (last_rx == 0U) return 0.0f;
+      return (float) ((millis() - last_rx) / 1000U);
+    update_interval: 1s
+    web_server:
+      sorting_group_id: ws_group_host_bridge_portal
+      sorting_weight: 30
+

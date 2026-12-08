@@ -1,0 +1,9 @@
+# Every component is pinned to an exact version; dependencies.lock beside the project is committed.
+dependencies:
+  idf: "==5.5.4"
+  lvgl/lvgl:
+    version: "9.4.0"
+  espressif/esp_lvgl_port:
+    version: "2.9.2"
+  espressif/esp_lcd_co5300:
+    version: "2.2.0"

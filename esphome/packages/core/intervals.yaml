@@ -1,0 +1,951 @@
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(esp_boot_announce_pending);
+          then:
+            - lambda: |-
+                if (id(host_serial_seen)) {
+                  id(esp_boot_announce_pending) = false;
+                  id(esp_boot_announce_attempts_left) = 0;
+                  return;
+                }
+                char buf[192];
+                snprintf(buf, sizeof(buf), "ESP=BOOT,ID=%08lX,REASON=%s\n",
+                         (unsigned long) id(esp_boot_announce_id),
+                         id(esp_boot_reset_reason).c_str());
+                id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(buf), strlen(buf));
+                snprintf(buf, sizeof(buf), "ESP=FIRMWARE,NAME=%s,DISPLAY=%s,BUILD=%s\n",
+                         "${device_name}", "${display_cfg_version}", "${runtime_build_id}");
+                id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(buf), strlen(buf));
+                static const char wake_msg[] = "CMD=display_wake\n";
+                id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(wake_msg), sizeof(wake_msg) - 1U);
+                if (id(esp_boot_announce_attempts_left) > 0) {
+                  id(esp_boot_announce_attempts_left)--;
+                }
+                if (id(esp_boot_announce_attempts_left) <= 0) {
+                  id(esp_boot_announce_pending) = false;
+                }
+
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (!id(host_serial_seen)) return;
+          if (id(display_sleeping)) return;
+          if (id(hb1_current_view).empty()) return;
+          const uint32_t now = millis();
+          // Allow several complete HB1 rotations before re-arming the view handshake.
+          if (id(hb1_proto_seen) && id(hb1_last_rx_ms) != 0U && (uint32_t)(now - id(hb1_last_rx_ms)) > 18000U) {
+            ESP_LOGW("hb1", "RX timeout; re-arming VIEW handshake for page=%s", id(hb1_current_view).c_str());
+            id(hb1_proto_seen) = false;
+            id(hb1_view_dirty) = true;
+            id(hb1_view_last_sent_ms) = 0U;
+          }
+          const bool pending_handshake = !id(hb1_proto_seen);
+          const bool pending_view = id(hb1_view_dirty);
+          if (!pending_handshake && !pending_view) return;
+
+          if ((uint32_t)(now - id(hb1_view_last_sent_ms)) < 3000U) return;
+
+          char buf[96];
+          snprintf(buf, sizeof(buf), "HB1|T=VIEW|PAGE=%s\n", id(hb1_current_view).c_str());
+          ESP_LOGI("hb1", "TX VIEW PAGE=%s pending_handshake=%d pending_view=%d", id(hb1_current_view).c_str(), pending_handshake ? 1 : 0, pending_view ? 1 : 0);
+          id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(buf), strlen(buf));
+          id(hb1_view_last_sent) = id(hb1_current_view);
+          id(hb1_view_last_sent_ms) = now;
+          if (id(hb1_proto_seen)) {
+            id(hb1_view_dirty) = false;
+          }
+
+  - interval: 50ms
+    then:
+      - lambda: |-
+          static std::string line;
+          uint8_t c = 0;
+          while (id(usb_cdc_data).read_byte(&c)) {
+            if (c == '\r') continue;
+
+            if (c == '\n') {
+              if (line.empty()) continue;
+              // ESP_LOGI("usb_cdc_data", "RX: %s", line.c_str());
+              id(host_serial_last_ms) = millis();
+              const bool first_host_serial_frame = !id(host_serial_seen);
+              id(host_serial_seen) = true;
+              if (first_host_serial_frame) {
+                char announce_buf[192];
+                snprintf(announce_buf, sizeof(announce_buf), "ESP=BOOT,ID=%08lX,REASON=%s\n",
+                         (unsigned long) id(esp_boot_announce_id),
+                         id(esp_boot_reset_reason).c_str());
+                id(usb_cdc_data).write_array(
+                    reinterpret_cast<const uint8_t *>(announce_buf), strlen(announce_buf));
+                snprintf(announce_buf, sizeof(announce_buf),
+                         "ESP=FIRMWARE,NAME=%s,DISPLAY=%s,BUILD=%s\n",
+                         "${device_name}", "${display_cfg_version}", "${runtime_build_id}");
+                id(usb_cdc_data).write_array(
+                    reinterpret_cast<const uint8_t *>(announce_buf), strlen(announce_buf));
+                id(esp_boot_announce_pending) = false;
+                id(esp_boot_announce_attempts_left) = 0;
+              }
+              id(host_offline_dismissed) = false;
+              id(host_offline_dismiss_until_ms) = 0U;
+              id(host_offline_grace_until_ms) = 0U;
+
+              std::string v;
+              auto parse_enabled = [&](const std::string &raw) -> bool {
+                std::string s = raw;
+                for (size_t i = 0; i < s.size(); i++) {
+                  char ch = s[i];
+                  if (ch >= 'A' && ch <= 'Z') s[i] = (char) (ch - 'A' + 'a');
+                }
+                return !(s == "0" || s == "false" || s == "off" || s == "disabled" || s == "no");
+              };
+              bool got_power = false;
+
+              auto apply_host_power = [&](const std::string &raw) {
+                if (raw.empty()) return;
+                got_power = true;
+                int next_state = 0;
+                if (raw == "RUNNING" || raw == "ONLINE") {
+                  next_state = 0;
+                }
+                const uint32_t now = millis();
+                const int pending_state = id(host_power_command_pending_state);
+                const bool command_grace_active =
+                    pending_state != 0 &&
+                    static_cast<int32_t>(id(host_power_command_grace_until_ms) - now) > 0;
+                if (command_grace_active && next_state == 0) {
+                  return;
+                }
+                if (next_state == pending_state || !command_grace_active) {
+                  id(host_power_command_pending_state) = 0;
+                  id(host_power_command_grace_until_ms) = 0U;
+                }
+                id(host_power_state) = next_state;
+
+                if (id(host_power_screen) != nullptr) {
+                  if (next_state == 0) {
+                    lv_obj_add_flag(id(host_power_screen), LV_OBJ_FLAG_HIDDEN);
+                  } else {
+                    if (id(HOME)->obj != nullptr && lv_scr_act() != id(HOME)->obj) {
+                      lv_scr_load(id(HOME)->obj);
+                    }
+                    lv_obj_clear_flag(id(host_power_screen), LV_OBJ_FLAG_HIDDEN);
+                    if (id(host_power_title) != nullptr) {
+                      lv_label_set_text(id(host_power_title), "HOST OFFLINE");
+                    }
+                    if (id(host_power_subtitle) != nullptr) {
+                      lv_label_set_text(id(host_power_subtitle), "No connection to host.");
+                    }
+                    if (id(host_power_detail) != nullptr) {
+                      if (!id(hb1_wol_mac).empty()) {
+                        char buf[96];
+                        const std::string &iface = id(hb1_active_iface);
+                        const std::string &mac = id(hb1_wol_mac);
+                        if (!iface.empty() && !mac.empty()) {
+                          snprintf(buf, sizeof(buf), "Wake via %s • %s", iface.c_str(), mac.c_str());
+                        } else if (!mac.empty()) {
+                          snprintf(buf, sizeof(buf), "Wake target %s", mac.c_str());
+                        } else {
+                          snprintf(buf, sizeof(buf), "Wake target unavailable");
+                        }
+                        lv_label_set_text(id(host_power_detail), buf);
+                        lv_obj_clear_flag(id(host_power_detail), LV_OBJ_FLAG_HIDDEN);
+                      } else {
+                        lv_obj_add_flag(id(host_power_detail), LV_OBJ_FLAG_HIDDEN);
+                      }
+                    }
+                    if (id(host_power_wake_btn) != nullptr) {
+                      lv_obj_clear_flag(id(host_power_wake_btn), LV_OBJ_FLAG_HIDDEN);
+                    }
+                    if (id(host_power_dismiss_btn) != nullptr) {
+                      lv_obj_clear_flag(id(host_power_dismiss_btn), LV_OBJ_FLAG_HIDDEN);
+                    }
+                  }
+                }
+              };
+
+              auto clear_boot_power_state_if_needed = [&]() {
+                if (!got_power && id(host_power_state) == 3) {
+                  id(host_power_state) = 0;
+                  if (id(host_power_screen) != nullptr) {
+                    lv_obj_add_flag(id(host_power_screen), LV_OBJ_FLAG_HIDDEN);
+                  }
+                }
+              };
+
+              if (line.rfind("HB1|", 0) == 0) {
+                id(hb1_last_rx_ms) = millis();
+
+                auto hb1_get = [&](const char *key) -> std::string {
+                  std::string token = std::string("|") + key + "=";
+                  const size_t p0 = line.find(token);
+                  if (p0 == std::string::npos) return "";
+                  const size_t p = p0 + token.size();
+                  size_t e = line.find("|", p);
+                  if (e == std::string::npos) e = line.size();
+                  return line.substr(p, e - p);
+                };
+
+                auto handle_hb1_hello = [&]() {
+                  const std::string session = hb1_get("SESSION");
+                  const std::string request = hb1_get("REQ");
+                  const bool session_changed = !session.empty() && session != id(hb1_host_session_last);
+                  const bool request_view = request == "VIEW";
+                  if (session_changed) {
+                    id(hb1_host_session_last) = session;
+                    id(hb1_proto_seen) = false;
+                    id(hb1_view_dirty) = true;
+                    id(hb1_view_last_sent).clear();
+                    id(hb1_view_last_sent_ms) = 0U;
+                  }
+                  if (request_view) {
+                    id(hb1_view_dirty) = true;
+                    id(hb1_view_last_sent).clear();
+                    id(hb1_view_last_sent_ms) = 0U;
+                  }
+                  const std::string host_name_raw = hb1_get("HOSTNAME");
+                  if (!host_name_raw.empty() && id(gl_host_name).state != host_name_raw) {
+                    id(gl_host_name).publish_state(host_name_raw);
+                  }
+                  const std::string host_ip_raw = hb1_get("HOSTIP");
+                  if (!host_ip_raw.empty() && host_ip_raw != id(hb1_host_ip)) {
+                    id(hb1_host_ip) = host_ip_raw;
+                    id(hb1_host_ip_seen) = true;
+                    ESP_LOGI("hb1", "HOSTIP updated %s", host_ip_raw.c_str());
+                  }
+                  static std::string last_hb1_hello_log;
+                  std::string hello_log = std::string("session=") + session + " req=" + request + " restart=" + (session_changed ? "1" : "0");
+                  if (hello_log != last_hb1_hello_log) {
+                    ESP_LOGI("hb1", "RX HELLO %s", hello_log.c_str());
+                    last_hb1_hello_log = hello_log;
+                  }
+                  apply_host_power(hb1_get("PWR"));
+                  clear_boot_power_state_if_needed();
+                };
+
+                auto handle_hb1_sys = [&]() {
+                  const uint32_t now_ms = millis();
+                  auto ensure_net_hist = [&]() {
+                    if (!id(net_hist_init)) {
+                      for (int i = 0; i < 48; i++) {
+                        id(net_rx_hist)[i] = 0;
+                        id(net_tx_hist)[i] = 0;
+                      }
+                      id(net_last_rx) = 0;
+                      id(net_last_tx) = 0;
+                      id(net_hist_init) = true;
+                    }
+                  };
+
+
+                  v = hb1_get("MODE");
+                  if (!v.empty()) {
+                    const bool ha_enabled = v == "HOMEASSISTANT";
+                    const bool unraid_enabled = v == "UNRAID";
+                    if (id(homeassistant_mode_enabled) != ha_enabled) {
+                      id(homeassistant_mode_enabled) = ha_enabled;
+                      id(home_launchers_dirty) = true;
+                      id(workload_dots_dirty) = true;
+                      id(sync_workload_platform_labels)->execute();
+                    }
+                    if (id(unraid_mode_enabled) != unraid_enabled) {
+                      id(unraid_mode_enabled) = unraid_enabled;
+                    }
+                  }
+
+                  v = hb1_get("WOLMAC");
+                  if (!v.empty() || line.find("|WOLMAC=") != std::string::npos) {
+                    if (id(hb1_wol_mac) != v) {
+                      id(hb1_wol_mac) = v;
+                    }
+                    id(host_wol_available) = v.size() == 17;
+                  }
+
+                  v = hb1_get("IFACE");
+                  if (!v.empty() || line.find("|IFACE=") != std::string::npos) {
+                    if (id(hb1_active_iface) != v) {
+                      id(hb1_active_iface) = v;
+                    }
+                  }
+
+                  v = hb1_get("TEMPAV");
+                  if (!v.empty()) {
+                    const bool available = parse_enabled(v);
+                    if (id(cpu_temp_metric_available) != available) {
+                      id(cpu_temp_metric_available) = available;
+                      if (!available) {
+                        id(temp_has_data) = false;
+                        id(cpu_temp_last_ms) = 0U;
+                      }
+                      id(temp_redraw_pending) = true;
+                    }
+                  }
+
+                  v = hb1_get("DISKTAV");
+                  if (!v.empty()) {
+                    const bool available = parse_enabled(v);
+                    if (id(disk_temp_metric_available) != available) {
+                      id(disk_temp_metric_available) = available;
+                      if (!available) {
+                        id(disk_temp_has_data) = false;
+                        id(disk_temp_last_ms) = 0U;
+                      }
+                      id(disk_temp_redraw_pending) = true;
+                    }
+                  }
+
+
+                  v = hb1_get("CPU");
+                  if (!v.empty()) {
+                    id(sys_cpu_pct_last) = atof(v.c_str());
+                    id(sys_has_data) = true;
+                    id(sys_redraw_pending) = true;
+                    id(sys_cpu_last_ms) = now_ms;
+                  }
+
+                  v = hb1_get("TEMP");
+                  if (!v.empty() && id(cpu_temp_metric_available)) {
+                    id(cpu_temp_c_last) = atof(v.c_str());
+                    id(temp_has_data) = true;
+                    id(temp_redraw_pending) = true;
+                    id(cpu_temp_last_ms) = now_ms;
+                  }
+
+                  v = hb1_get("MEM");
+                  if (!v.empty()) {
+                    id(sys_mem_pct_last) = atof(v.c_str());
+                    id(sys_has_data) = true;
+                    id(sys_redraw_pending) = true;
+                    id(sys_mem_last_ms) = now_ms;
+                  }
+
+                  v = hb1_get("UP");
+                  if (!v.empty()) {
+                    id(uptime_seconds_last) = atof(v.c_str());
+                    id(uptime_has_data) = true;
+                    id(uptime_redraw_pending) = true;
+                    id(uptime_last_ms) = now_ms;
+                  }
+
+                  v = hb1_get("DISK");
+                  if (!v.empty() && id(disk_temp_metric_available)) {
+                    id(disk_temp_c_last) = atof(v.c_str());
+                    id(disk_temp_has_data) = true;
+                    id(disk_temp_redraw_pending) = true;
+                    id(disk_temp_last_ms) = now_ms;
+                  }
+
+                  v = hb1_get("DISKPCT");
+                  if (!v.empty()) {
+                    id(disk_usage_pct_last) = atof(v.c_str());
+                    id(disk_usage_has_data) = true;
+                    id(disk_usage_redraw_pending) = true;
+                    id(disk_usage_last_ms) = now_ms;
+                  }
+
+
+                  v = hb1_get("RX");
+                  if (!v.empty()) {
+                    ensure_net_hist();
+                    float kbps = atof(v.c_str());
+                    if (kbps < 0.0f) kbps = 0.0f;
+                    id(net_rx_kbps_last) = kbps;
+                    float kbps_clamped = kbps;
+                    if (kbps_clamped > 4294967040.0f) kbps_clamped = 4294967040.0f;
+                    uint32_t sample = (uint32_t)(kbps_clamped + 0.5f);
+                    id(net_last_rx) = sample;
+                    id(net_has_data) = true;
+                    id(net_redraw_pending) = true;
+                    id(net_rx_last_ms) = now_ms;
+                  }
+
+                  v = hb1_get("TX");
+                  if (!v.empty()) {
+                    ensure_net_hist();
+                    float kbps = atof(v.c_str());
+                    if (kbps < 0.0f) kbps = 0.0f;
+                    id(net_tx_kbps_last) = kbps;
+                    float kbps_clamped = kbps;
+                    if (kbps_clamped > 4294967040.0f) kbps_clamped = 4294967040.0f;
+                    uint32_t sample = (uint32_t)(kbps_clamped + 0.5f);
+                    id(net_last_tx) = sample;
+                    id(net_has_data) = true;
+                    id(net_redraw_pending) = true;
+                    id(net_tx_last_ms) = now_ms;
+                  }
+
+                };
+
+                auto handle_hb1_work = [&]() {
+                  const uint32_t now_ms = millis();
+
+                  v = hb1_get("DOCKEN");
+                  if (!v.empty() || line.find("|DOCKEN=") != std::string::npos) {
+                    const bool enabled = parse_enabled(v);
+                    if (id(docker_metrics_enabled) != enabled) {
+                      id(docker_metrics_enabled) = enabled;
+                      if (!enabled) {
+                        id(docker_last_ms) = 0U;
+                        id(docker_prev_payload).clear();
+                        if (!id(docker_containers_compact).state.empty()) {
+                          id(docker_containers_compact).publish_state("");
+                        }
+                      }
+                      id(workload_dots_dirty) = true;
+                      id(sync_workload_platform_labels)->execute();
+                      id(home_launchers_dirty) = true;
+                      id(docker_dirty) = true;
+                    }
+                  }
+
+                  v = hb1_get("VMSEN");
+                  if (!v.empty()) {
+                    const bool enabled = parse_enabled(v);
+                    if (id(vms_metrics_enabled) != enabled) {
+                      id(vms_metrics_enabled) = enabled;
+                      if (!enabled) {
+                        id(vms_last_ms) = 0U;
+                        id(vms_prev_payload).clear();
+                        if (!id(vms_guests_compact).state.empty()) {
+                          id(vms_guests_compact).publish_state("");
+                        }
+                      }
+                      id(workload_dots_dirty) = true;
+                      id(home_launchers_dirty) = true;
+                      id(vms_dirty) = true;
+                    }
+                  }
+
+                  v = hb1_get("DOCKTXT");
+                  if (!v.empty() || line.find("|DOCKTXT=") != std::string::npos) {
+                    const bool docker_payload_changed = id(docker_containers_compact).state != v;
+                    id(docker_last_ms) = now_ms;
+                    id(docker_dirty) = true;
+                    if (docker_payload_changed) id(docker_containers_compact).publish_state(v);
+                  }
+
+                  v = hb1_get("VMSTXT");
+                  if (!v.empty() || line.find("|VMSTXT=") != std::string::npos) {
+                    id(vms_last_ms) = now_ms;
+                    id(vms_dirty) = true;
+                    if (id(vms_guests_compact).state != v) {
+                      id(vms_guests_compact).publish_state(v);
+                    }
+                  }
+
+                };
+
+                auto handle_hb1_unknown = [&](const std::string &hb1_type) {
+                  static std::string last_hb1_unknown_type;
+                  if (hb1_type != last_hb1_unknown_type) {
+                    ESP_LOGW("hb1", "Ignoring unknown HB1 frame type=%s raw=%s", hb1_type.c_str(), line.c_str());
+                    last_hb1_unknown_type = hb1_type;
+                  }
+                };
+
+                v = hb1_get("SEQ");
+                if (!v.empty()) {
+                  id(hb1_last_seq) = (uint32_t) strtoul(v.c_str(), nullptr, 10);
+                }
+
+                const std::string hb1_type = hb1_get("T");
+                if (hb1_type == "HELLO") {
+                  handle_hb1_hello();
+                  id(hb1_proto_seen) = true;
+                  line.clear();
+                  continue;
+                }
+
+                const bool hb1_first_seen = !id(hb1_proto_seen);
+                id(hb1_proto_seen) = true;
+                if (hb1_first_seen) {
+                  ESP_LOGI("hb1", "RX handshake type=%s seq=%lu raw=%s", hb1_type.c_str(), (unsigned long) id(hb1_last_seq), line.c_str());
+                }
+
+                if (hb1_type == "SYS") {
+                  handle_hb1_sys();
+                } else if (hb1_type == "WORK") {
+                  handle_hb1_work();
+                } else {
+                  handle_hb1_unknown(hb1_type);
+                }
+                line.clear();
+                continue;
+              }
+
+              line.clear();
+              continue;
+            }
+
+            line.push_back((char) c);
+            if (line.size() > 2048) {
+              // ESP_LOGW("usb_cdc_data", "Dropping oversized line");
+              line.clear();
+            }
+          }
+
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return !id(ui_press_style_applied);
+          then:
+            - script.execute: apply_uniform_press_style
+            - lambda: |-
+                id(ui_press_style_applied) =
+                    id(workloads_btn) != nullptr &&
+                    id(info_btn) != nullptr &&
+                    id(media_btn) != nullptr &&
+                    id(settings_btn) != nullptr &&
+                    id(cntr_btn) != nullptr &&
+                    id(shutdown_btn) != nullptr &&
+                    id(restart_btn) != nullptr;
+
+  - interval: 80ms
+    then:
+      - lambda: |-
+          const int target = id(host_power_hold_target);
+          if (target == 0) return;
+
+          const uint32_t start = id(host_power_hold_start_ms);
+          if (start == 0U) return;
+
+          const uint32_t now = millis();
+          const uint32_t elapsed = (uint32_t)(now - start);
+          const uint32_t HOLD_MS = 900U;
+          int pct = (elapsed >= HOLD_MS) ? 100 : (int)((elapsed * 100U) / HOLD_MS);
+          if (pct < 0) pct = 0;
+          if (pct > 100) pct = 100;
+
+          const int max_w = 368;
+          const int w = (pct * max_w) / 100;
+
+          if (target == 1 && id(shutdown_hold_fill) != nullptr) {
+            lv_obj_set_width(id(shutdown_hold_fill), w);
+          } else if (target == 2 && id(restart_hold_fill) != nullptr) {
+            lv_obj_set_width(id(restart_hold_fill), w);
+          }
+
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (id(home_bg_drawn)) return false;
+              if (id(HOME)->obj == nullptr) return false;
+              if (id(home_bg_canvas) == nullptr) return false;
+              return lv_scr_act() == id(HOME)->obj;
+          then:
+            - script.execute: draw_home_bg
+
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (!id(net_has_data)) return;
+          if (!id(net_hist_init)) return;
+
+          for (int i = 0; i < 47; i++) {
+            id(net_rx_hist)[i] = id(net_rx_hist)[i + 1];
+            id(net_tx_hist)[i] = id(net_tx_hist)[i + 1];
+          }
+          id(net_rx_hist)[47] = id(net_last_rx);
+          id(net_tx_hist)[47] = id(net_last_tx);
+          id(net_redraw_pending) = true;
+
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(net_redraw_pending)) return false;
+              if (id(Info_1)->obj == nullptr) return false;
+              return lv_scr_act() == id(Info_1)->obj;
+          then:
+            - script.execute: redraw_net_graph
+
+
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (!id(sys_has_data)) return;
+
+          if (!id(sys_hist_init)) {
+            for (int i = 0; i < 48; i++) {
+              id(sys_cpu_hist)[i] = 0;
+              id(sys_mem_hist)[i] = 0;
+            }
+            id(sys_hist_init) = true;
+          }
+
+          auto clamp_pct10 = [&](float v) -> uint16_t {
+            if (isnan(v) || v < 0.0f) v = 0.0f;
+            if (v > 100.0f) v = 100.0f;
+            const float x10 = v * 10.0f + 0.5f;
+            int iv = (int)x10;
+            if (iv < 0) iv = 0;
+            if (iv > 1000) iv = 1000;
+            return (uint16_t)iv;
+          };
+
+          const uint16_t cpu = clamp_pct10(id(sys_cpu_pct_last));
+          const uint16_t mem = clamp_pct10(id(sys_mem_pct_last));
+
+          for (int i = 0; i < 47; i++) {
+            id(sys_cpu_hist)[i] = id(sys_cpu_hist)[i + 1];
+            id(sys_mem_hist)[i] = id(sys_mem_hist)[i + 1];
+          }
+          id(sys_cpu_hist)[47] = cpu;
+          id(sys_mem_hist)[47] = mem;
+          id(sys_redraw_pending) = true;
+
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(sys_redraw_pending)) return false;
+              if (id(Info_2)->obj == nullptr) return false;
+              return lv_scr_act() == id(Info_2)->obj;
+          then:
+            - script.execute: redraw_sys_graph
+
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (!id(temp_has_data)) return;
+
+          if (!id(temp_hist_init)) {
+            for (int i = 0; i < 48; i++) id(cpu_temp_hist)[i] = 0;
+            id(temp_hist_init) = true;
+          }
+
+          auto clamp_c10 = [&](float v) -> uint16_t {
+            if (isnan(v) || v < 0.0f) v = 0.0f;
+            if (v > 100.0f) v = 100.0f;
+            const float x10 = v * 10.0f + 0.5f;
+            int iv = (int)x10;
+            if (iv < 0) iv = 0;
+            if (iv > 1000) iv = 1000;
+            return (uint16_t)iv;
+          };
+
+          const uint16_t t = clamp_c10(id(cpu_temp_c_last));
+          for (int i = 0; i < 47; i++) id(cpu_temp_hist)[i] = id(cpu_temp_hist)[i + 1];
+          id(cpu_temp_hist)[47] = t;
+          id(temp_redraw_pending) = true;
+
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(temp_redraw_pending)) return false;
+              if (id(Info_3)->obj == nullptr) return false;
+              return lv_scr_act() == id(Info_3)->obj;
+          then:
+            - script.execute: redraw_cpu_temp_graph
+
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (!id(disk_usage_has_data)) return;
+
+          if (!id(disk_usage_hist_init)) {
+            for (int i = 0; i < 48; i++) id(disk_usage_hist)[i] = 0;
+            id(disk_usage_hist_init) = true;
+          }
+
+          auto clamp_pct10 = [&](float v) -> uint16_t {
+            if (isnan(v) || v < 0.0f) v = 0.0f;
+            if (v > 100.0f) v = 100.0f;
+            const float x10 = v * 10.0f + 0.5f;
+            int iv = (int)x10;
+            if (iv < 0) iv = 0;
+            if (iv > 1000) iv = 1000;
+            return (uint16_t)iv;
+          };
+
+          const uint16_t t = clamp_pct10(id(disk_usage_pct_last));
+          for (int i = 0; i < 47; i++) id(disk_usage_hist)[i] = id(disk_usage_hist)[i + 1];
+          id(disk_usage_hist)[47] = t;
+          id(disk_usage_redraw_pending) = true;
+
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(disk_usage_redraw_pending)) return false;
+              if (id(Info_5)->obj == nullptr) return false;
+              return lv_scr_act() == id(Info_5)->obj;
+          then:
+            - script.execute: redraw_disk_usage_graph
+
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (!id(disk_temp_has_data)) return;
+
+          if (!id(disk_temp_hist_init)) {
+            for (int i = 0; i < 48; i++) id(disk_temp_hist)[i] = 0;
+            id(disk_temp_hist_init) = true;
+          }
+
+          auto clamp_c10 = [&](float v) -> uint16_t {
+            if (isnan(v) || v < 0.0f) v = 0.0f;
+            if (v > 100.0f) v = 100.0f;
+            const float x10 = v * 10.0f + 0.5f;
+            int iv = (int)x10;
+            if (iv < 0) iv = 0;
+            if (iv > 1000) iv = 1000;
+            return (uint16_t)iv;
+          };
+
+          const uint16_t t = clamp_c10(id(disk_temp_c_last));
+          for (int i = 0; i < 47; i++) id(disk_temp_hist)[i] = id(disk_temp_hist)[i + 1];
+          id(disk_temp_hist)[47] = t;
+          id(disk_temp_redraw_pending) = true;
+
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(disk_temp_redraw_pending)) return false;
+              if (id(Info_4)->obj == nullptr) return false;
+              return lv_scr_act() == id(Info_4)->obj;
+          then:
+            - script.execute: redraw_disk_temp_graph
+
+
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(uptime_redraw_pending)) return false;
+              if (id(Info_7)->obj == nullptr) return false;
+              return lv_scr_act() == id(Info_7)->obj;
+          then:
+            - script.execute: redraw_uptime_graph
+  - interval: 500ms
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(info_dots_dirty);
+          then:
+            - script.execute: sync_all_info_header_dots
+  - interval: 500ms
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(workload_dots_dirty);
+          then:
+            - script.execute: sync_all_workload_header_dots
+  - interval: 500ms
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(control_dots_dirty);
+          then:
+            - script.execute: sync_all_control_header_dots
+  - interval: 500ms
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(home_launchers_dirty);
+          then:
+            - script.execute: sync_home_launchers
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(docker_dirty)) return false;
+              if (id(WORKLOADS)->obj == nullptr) return false;
+              return lv_scr_act() == id(WORKLOADS)->obj;
+          then:
+            - script.execute: sync_docker_ui
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(vms_dirty)) return false;
+              if (id(WORKLOAD_VMS)->obj == nullptr) return false;
+              return lv_scr_act() == id(WORKLOAD_VMS)->obj;
+          then:
+            - script.execute: sync_vms_ui
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (id(display_sleeping)) return false;
+              if (id(ss_last_interaction_ms) == 0) id(ss_last_interaction_ms) = millis();
+              if (id(ss_active)) return false;
+              uint32_t ss_to = (uint32_t)id(ss_timeout_seconds).state;
+              if (ss_to < 10U) ss_to = 10U;
+              return (millis() - id(ss_last_interaction_ms)) >= (ss_to * 1000U);
+          then:
+            - logger.log: "Screen Saver"
+            - lambda: |-
+                id(display_sleeping) = false;
+                if (id(host_power_state) == 3) {
+                  id(host_power_state) = 0;
+                  if (id(host_power_screen) != nullptr) {
+                    lv_obj_add_flag(id(host_power_screen), LV_OBJ_FLAG_HIDDEN);
+                  }
+                }
+                id(ss_active) = true;
+                id(ss_need_clear) = true;
+                id(ss_last_ms) = millis();
+                if (id(ss_canvas) != nullptr) {
+                  lv_canvas_fill_bg(id(ss_canvas), lv_color_black(), LV_OPA_COVER);
+                }
+            - lvgl.page.show: Screen_Saver
+
+      - if:
+          condition:
+            lambda: |-
+              if (id(display_sleeping)) return false;
+              if (id(ss_last_interaction_ms) == 0) id(ss_last_interaction_ms) = millis();
+              uint32_t ss_to = (uint32_t)id(ss_timeout_seconds).state;
+              if (ss_to < 10U) ss_to = 10U;
+              uint32_t sleep_to = (uint32_t)id(idle_pause_timeout_seconds).state;
+              if (sleep_to <= ss_to) sleep_to = ss_to + 1U;
+              return (millis() - id(ss_last_interaction_ms)) >= (sleep_to * 1000U);
+          then:
+            - logger.log: "LVGL is idle"
+            - lambda: |-
+                id(display_sleeping) = true;
+                id(ss_active) = false;
+                id(ss_need_clear) = true;
+            - script.execute: notify_host_display_sleep
+            - delay: 150ms
+            - script.execute: notify_host_display_sleep
+            - delay: 75ms
+            - lvgl.pause
+            - lambda: |-
+                id(my_display).set_brightness((uint8_t)0);
+
+  - interval: 60s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(display_sleeping);
+          then:
+            - script.execute: notify_host_display_sleep
+            - script.execute: notify_host_wifi_status
+
+  - interval: 60s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(esp_wifi_connected) && !id(ss_active) && !id(display_sleeping);
+          then:
+            - script.execute: notify_host_wifi_status
+
+  - interval: 10s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return !id(esp_wifi_connected);
+          then:
+            - script.execute: notify_host_wifi_status
+
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (!id(boot_hidden)) return;
+          if (id(host_power_state) != 0) return;
+          const uint32_t now = millis();
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          if (id(ss_active) || offline_suppressed) {
+            if (id(host_power_state) == 3) {
+              id(host_power_state) = 0;
+            }
+            if (id(host_power_screen) != nullptr) {
+              lv_obj_add_flag(id(host_power_screen), LV_OBJ_FLAG_HIDDEN);
+            }
+            return;
+          }
+
+          if (id(host_offline_dismissed)) {
+            const uint32_t until = id(host_offline_dismiss_until_ms);
+            if (until != 0U && (int32_t)(until - now) > 0) return;
+            id(host_offline_dismissed) = false;
+            id(host_offline_dismiss_until_ms) = 0U;
+          }
+
+          uint32_t offline_to = (uint32_t) id(host_offline_timeout_seconds).state;
+          if (offline_to < 3U) offline_to = 3U;
+          const uint32_t OFFLINE_MS = offline_to * 1000U;
+          // Only show HOST OFFLINE after a sustained loss window. Short USB pauses during
+          // wake/resume or reconnect should clear immediately instead of flapping the overlay.
+          uint32_t age_ms = 0U;
+          if (id(host_serial_seen) && id(host_serial_last_ms) != 0U) {
+            age_ms = (uint32_t)(now - id(host_serial_last_ms));
+          } else {
+            age_ms = now;
+          }
+          if (age_ms < OFFLINE_MS) {
+            id(host_offline_dismissed) = false;
+            id(host_offline_dismiss_until_ms) = 0U;
+            if (id(host_power_state) == 3) {
+              id(host_power_state) = 0;
+              if (id(host_power_screen) != nullptr) {
+                lv_obj_add_flag(id(host_power_screen), LV_OBJ_FLAG_HIDDEN);
+              }
+            }
+            return;
+          }
+
+          id(host_power_state) = 3;
+          id(host_power_command_pending_state) = 0;
+          id(host_power_command_grace_until_ms) = 0U;
+          if (id(host_power_screen) != nullptr) {
+            lv_obj_clear_flag(id(host_power_screen), LV_OBJ_FLAG_HIDDEN);
+          }
+          if (id(host_power_title) != nullptr) {
+            lv_label_set_text(id(host_power_title), "HOST OFFLINE");
+          }
+          if (id(host_power_subtitle) != nullptr) {
+            lv_label_set_text(id(host_power_subtitle), "No connection to host.");
+          }
+          if (id(host_power_detail) != nullptr) {
+            if (!id(hb1_wol_mac).empty()) {
+              char buf[96];
+              const std::string &iface = id(hb1_active_iface);
+              const std::string &mac = id(hb1_wol_mac);
+              if (!iface.empty() && !mac.empty()) {
+                snprintf(buf, sizeof(buf), "Wake via %s • %s", iface.c_str(), mac.c_str());
+              } else if (!mac.empty()) {
+                snprintf(buf, sizeof(buf), "Wake target %s", mac.c_str());
+              } else {
+                snprintf(buf, sizeof(buf), "Wake target unavailable");
+              }
+              lv_label_set_text(id(host_power_detail), buf);
+              lv_obj_clear_flag(id(host_power_detail), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_obj_add_flag(id(host_power_detail), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+          if (id(host_power_wake_btn) != nullptr) {
+            lv_obj_clear_flag(id(host_power_wake_btn), LV_OBJ_FLAG_HIDDEN);
+          }
+          if (id(host_power_dismiss_btn) != nullptr) {
+            lv_obj_clear_flag(id(host_power_dismiss_btn), LV_OBJ_FLAG_HIDDEN);
+          }

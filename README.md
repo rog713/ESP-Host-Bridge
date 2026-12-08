@@ -1,256 +1,151 @@
-# Host Bridge
+# Host Key and Host Bridge
 
-Host Bridge is a local Web UI and USB CDC agent for ESPHome display devices.
+**Host Key** is a front-panel status display for mini PCs and home servers: live system metrics, containers and VMs
+on a 1.64" AMOLED touch screen.
+**Host Bridge** runs on the host, collects those metrics locally and streams them to the display over USB. Its web
+page handles setup, page layout and firmware updates.
 
-It runs on a Mac or Ubuntu/Linux host, reads local metrics and optional service integrations, then sends compact live updates to a connected ESP display over USB serial.
+![Three Host Key displays in a rack](images/pi-key-enclosure-photo.jpg)
 
-![Host Bridge Web UI](images/webui-dashboard.png)
+The current release is **Host Bridge 5.0.0** and **Host Key firmware 1.1.0**, built on ESP-IDF instead of ESPHome.
+See [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md) for what changed.
 
-## Release Status
+## Why ESP-IDF
 
-| Component | Status |
-| --- | --- |
-| macOS installer | Supported |
-| Ubuntu installer | Supported |
-| Home Assistant add-on | Not included in this release |
-| Unraid plugin | Not included in this release |
-| ZimaOS installer | Not included in this release |
+The display used to run ESPHome. Moving to Espressif's own ESP-IDF fixed the things ESPHome made hard:
 
-## Telemetry And Status
+- **One firmware for every display.** No YAML to edit and nothing to compile for your own host. The Wi-Fi network for
+  Wake is set from the web page.
+- **No more breakage from ESPHome updates.** New ESPHome versions kept changing how the screen and LVGL work, and the
+  display had to stay on one tested version.
+- **Safe updates over the USB cable.** If a new firmware does not start, the display goes back to the old one by itself.
+- **Recovery without the BOOT button.** Host Bridge can rewrite a display whose firmware does not start, over the cable.
+- **Crash records.** If the display crashes, Host Bridge saves what happened so it can be fixed.
+- **Nothing exposed on the network.** The display has no web page or API of its own. It only shows what Host Bridge
+  sends over USB.
+- **The page editor.** The web page draws the display's pages with the display's own code, so what you arrange is
+  exactly what it shows.
 
-Host Bridge sends the ESP display a compact stream of host telemetry and service status.
+## What you need
 
-Core host data:
+- **The display:** a Waveshare [ESP32-S3 Touch AMOLED 1.64](https://www.waveshare.com/esp32-s3-touch-amoled-1.64.htm)
+  module.
+- **A USB-C data cable** from the display to the host. A charge-only cable will not work.
+- **A host:** a Mac, Ubuntu or other Linux machine, an Unraid server or Home Assistant.
+- **An enclosure (optional):** the Pi-Key case, below. Its parts list is on the
+  [MakerWorld page](https://makerworld.com/en/models/2575571-pi-key#profileId-2840040).
 
-- CPU usage
-- memory usage
-- uptime
-- network RX/TX throughput
-- disk usage
+## What the display shows
 
-Hardware sensors, when available:
+| | | |
+|:-:|:-:|:-:|
+| ![HOME](images/page-home.png) | ![Overview](images/page-layout_overview.png) | ![Network](images/page-info_network.png) |
+| HOME: tap a tile to open it | Overview of the host | Network traffic, live |
+| ![Docker](images/page-docker.png) | ![VMs](images/page-vms.png) | ![Host offline](images/page-host_offline.png) |
+| Docker containers: start, stop, restart | Virtual machines | Host offline: wake it from the display |
 
-- CPU temperature
-- disk temperature
-- GPU temperature and utilization
-- fan sensor data where available
+- **Host telemetry:** CPU, memory, temperatures, network, disk and uptime.
+- **Docker containers and VMs:** lists, with start, stop and restart from the display.
+- **HOME pages:** up to four, arranged by drag and drop in the web page's Pages tab.
+- **Wake the host:** when the host is off, tap Wake on the display.
+- **Display updates** from the Host Bridge web page.
 
-Workload status, when available:
+![The Host Bridge web page](images/webui-dashboard.webp)
 
-- Docker containers
-- virtual machines
+## Install Host Bridge
 
-The display uses that data for live status pages and dynamic charts, including CPU, disk, GPU, temperature, and network views when the host provides those values.
+Host Bridge needs Python 3.9 or newer (on a Mac, from python.org or Homebrew). The web page is on port 8654. The first
+visit sets a password, and every new browser signs in.
 
-![Network telemetry on the ESP display](images/host-bridge-photo-1.jpg)
-
-## Host-Aware Display
-
-The public ESPHome config is host-aware. One YAML can adapt its pages and labels from the Host Bridge data it receives.
-
-Supported display modes:
-
-- Standalone
-- Home Assistant
-- Unraid
-- ZimaOS
-
-The current public installers are for Standalone mode on macOS and Ubuntu. Home Assistant, Unraid, and ZimaOS installer paths are kept out of this release until they are ready for public setup.
-
-The display also uses dynamic page dots. The page indicator updates to match the pages available for the current host mode and enabled data sources, so navigation stays aligned as media, Pi-hole, workloads, and charts become available.
-
-## Media
-
-Optional media polling supports:
-
-- Plex
-- Jellyfin
-
-When configured, the ESP display can show playback state, title, progress, and artwork.
-
-![Plex now playing on the ESP display](images/host-bridge-photo-2.jpg)
-
-## Pi-hole
-
-Optional Pi-hole support includes:
-
-- blocking status
-- query/client/domain summary data
-- enable blocking
-- disable blocking
-- restart DNS
-
-Control actions are exposed through Host Bridge and can be triggered from the ESP display when configured.
-
-![Pi-hole status on the ESP display](images/host-bridge-photo-3.jpg)
-
-## Speed Profiles
-
-The Web UI includes polling profiles:
-
-- Standard
-- Sport
-- Ludicrous
-- Manual
-
-Standard, Sport, and Ludicrous apply preset polling intervals. Manual allows custom interval tuning.
-
-## ESPHome Entities And Web Server
-
-The ESPHome device exposes useful entities to Home Assistant, including:
-
-- display config version
-- host link state
-- host mode
-- detected host name
-- wake target
-- Wi-Fi signal
-- host RX age
-- screen brightness
-- screensaver timeout
-- display sleep timeout
-- host CPU, memory, uptime, disk, GPU, network, Docker, and VM summary sensors where available
-
-The screensaver and display sleep timers can be adjusted from Home Assistant or from the ESP device web server.
-
-The ESP web server exposes device settings, diagnostics, and Host Bridge controls such as requesting a host refresh or waking the host when a wake target is configured.
-
-The Wake Host button uses Wake-on-LAN. It is shown when a wake target MAC address is configured, and it sends a magic packet to that target from the Host Bridge machine.
-
-## Requirements
-
-Host Bridge:
-
-- macOS or Ubuntu/Linux
-- Python 3.9+ with `venv` support
-- a USB serial connection to the ESP display
-
-On macOS, use a full Python install from python.org or Homebrew. The system-provided Python on a fresh Mac may not include `venv`, which is required by the installer.
-
-ESPHome display:
-
-- Waveshare ESP32-S3 Touch AMOLED 1.64 display module
-- ESPHome `2026.2.0` for the tested release path
-- local `Esphome/secrets.yaml` based on `Esphome/secrets.example.yaml`
-
-## ESPHome Version
-
-This release is tested with ESPHome `2026.2.0`.
-
-Newer ESPHome versions may require LVGL/display updates. Recent ESPHome builds changed display rotation handling and LVGL lambda behavior, and may cause compile errors or display artifacts until the YAML is updated.
-
-For this release, use the tested ESPHome version when flashing `Esphome/host-key.yaml`.
-
-## ESPHome YAML
-
-The public display YAML is:
-
-```text
-Esphome/host-key.yaml
-```
-
-Keep the `Esphome/` folder together when flashing. It contains the YAML and required font/theme support files.
-
-Create your own `Esphome/secrets.yaml` from `Esphome/secrets.example.yaml` before compiling or flashing. Do not commit real Wi-Fi or API secrets.
-
-More detail is in [Esphome/README.md](Esphome/README.md).
-
-## Ubuntu Install
-
-Install from the public repository:
+**Mac**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/install-ubuntu.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/host-bridge/core/install-mac.sh | bash
 ```
 
-Rerunning the installer upgrades the files in place and restarts the service if it is already running.
-
-Service control:
+**Ubuntu**
 
 ```bash
-sudo systemctl status esp-host-bridge.service
-sudo systemctl restart esp-host-bridge.service
-sudo systemctl stop esp-host-bridge.service
-sudo systemctl start esp-host-bridge.service
+curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/host-bridge/core/install-ubuntu.sh | sudo bash
 ```
 
-The Ubuntu installer:
+**Unraid:** Plugins › Install Plugin, with the `.plg` link from the
+[Unraid releases](https://github.com/rog713/ESP-Host-Bridge-Unraid/releases).
 
-- installs Host Bridge into `/opt/esp-host-bridge`
-- creates a Python virtual environment
-- stores config in `/opt/esp-host-bridge/data/config.json`
-- installs `esp-host-bridge.service`
-- grants serial access through the `dialout` group when available
+**Home Assistant:** add the repository `https://github.com/rog713/ESP-Host-Bridge-Addon` and install ESP Host Bridge.
 
-After group changes, the service user may need a restart or re-login before USB serial permissions are fully active.
+Then open `http://<host>:8654`, set the password, pick the display's serial port in Setup (or leave it blank to find it
+by itself) and start the agent. Installer options and service commands: [host-bridge/core/README.md](host-bridge/core/README.md).
 
-## macOS Install
+## Enclosure
 
-Install from the public repository:
+The Pi-Key enclosure holds a Raspberry Pi 5 with the display in its front panel. It is a different, older design and
+will no longer be updated. Download it on MakerWorld: [Pi-Key](https://makerworld.com/en/models/2575571-pi-key#profileId-2840040).
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/install-mac.sh | bash
-```
+![Pi-Key enclosure](images/infinity-key-rpi5-enclosure.png)
 
-The macOS installer:
+| | |
+|:-:|:-:|
+| ![Inside](images/pi-key-internal-view.png) | ![Rear](images/pi-key-rear-view.png) |
+| Inside | Rear |
 
-- installs into `~/Applications/esp-host-bridge`
-- creates a Python virtual environment
-- stores config in `~/Library/Application Support/ESP Host Bridge/config.json`
-- installs a user LaunchAgent unless `ESP_HOST_BRIDGE_ENABLE_LAUNCH_AGENT=0`
+### NUC 14/15 Pro and NUC 14 Essential (coming soon)
 
-The macOS config folder keeps the original `ESP Host Bridge` name for compatibility with existing installs.
+Enclosures for the NUC 14/15 Pro and the NUC 14 Essential, each with the display and two USB-C ports in the front
+panel. They will be on MakerWorld soon. In the open photos the NUC 14 Essential is on the left and the NUC 14/15 Pro on the
+right.
 
-Optional Homebrew tools can be installed during bootstrap:
+![NUC 14/15 Pro and NUC 14 Essential enclosures](images/nuc14-enclosure.jpg)
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/rog713/ESP-Host-Bridge/main/install-mac.sh | \
-  ESP_HOST_BRIDGE_INSTALL_BREW_TOOLS=1 bash
-```
+| | | |
+|:-:|:-:|:-:|
+| ![Stacked](images/nuc14-stacked.jpg) | ![Front, open](images/nuc14-front-open.jpg) | ![Rear, open](images/nuc14-rear-open.jpg) |
 
-LaunchAgent control:
+## Updating the display
 
-```bash
-launchctl list | rg com.rog713.esp-host-bridge
-launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.rog713.esp-host-bridge.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rog713.esp-host-bridge.plist
-```
+<img src="images/page-updating.png" width="300" align="right" alt="The display while it updates">
 
-Manual foreground run without the LaunchAgent:
+Open the **Firmware** tab in the Host Bridge web page, add the release zip (from
+[Releases](https://github.com/rog713/ESP-Host-Bridge/releases)) and install it. The display updates over the USB cable
+and goes back to its old firmware by itself if the new one does not start.
 
-```bash
-~/Applications/esp-host-bridge/.venv/bin/esp-host-bridge webui
-```
+The same tab sets the display's brightness, screensaver and sleep times, and the Wi-Fi network it uses to wake the host.
 
-## Basic Use
+<br clear="right">
 
-1. Open `http://127.0.0.1:8654`.
-2. Select the serial port for the ESP device.
-3. Configure integrations as needed.
-4. Save and start the agent.
-5. Confirm the display shows live host data.
+<details>
+<summary>First install on a display still running ESPHome</summary>
 
-## Hardware And Enclosure
+A display still on ESPHome cannot be reset over USB by esptool, so the first install is done by hand. After that, every
+update goes through the Firmware tab.
 
-This project is designed around a compact ESP display companion for mini PCs and homelab hosts.
+You need a release zip. It holds `SHA256SUMS`, `bootloader.bin`, `partition-table.bin`, `ota_data_initial.bin` and
+`host_key.bin`. You also need esptool 4.x. It is installed with Host Bridge on a Mac or Ubuntu
+(`<install dir>/.venv/bin/python3 -m esptool`), or use `pip install "esptool>=4.10,<5"`. Below, `esptool` stands for
+that command and `PORT` for the display's port.
 
-![Pi-Key enclosure](images/pi-key-enclosure-photo.jpg)
+1. Unzip the release and check it: `shasum -a 256 -c --ignore-missing SHA256SUMS` (or `sha256sum` on Linux).
+2. Stop the agent in the Host Bridge page, so the port is free.
+3. Unplug the display. Hold its BOOT button, plug it in, then let go. It now shows up as Espressif's
+   "USB JTAG/serial debug unit" (`/dev/cu.usbmodem…` on a Mac, `/dev/ttyACM…` on Linux).
+4. Back up the whole flash. This file is the only way back to the ESPHome firmware:
 
-Download the enclosure model on MakerWorld: [Pi-Key](https://makerworld.com/en/models/2575571-pi-key#profileId-2840040)
+   ```bash
+   esptool --chip esp32s3 --port PORT --after no_reset read_flash 0 0x1000000 host-key-esphome-backup.bin
+   ```
 
-NUC 14 variants to follow.
+5. Clear the settings and crash-record areas (they hold leftovers of ESPHome's layout), then write the release:
 
-![Unifi AI-Key Inspired Enclosure for Mini-PCs](images/infinity-key-rpi5-enclosure.png)
+   ```bash
+   esptool --chip esp32s3 --port PORT --after no_reset erase_region 0xc000 0x14000
+   esptool --chip esp32s3 --port PORT --after no_reset erase_region 0xe20000 0x40000
+   esptool --chip esp32s3 --port PORT --after watchdog_reset write_flash \
+     0x0 bootloader.bin 0x8000 partition-table.bin 0x9000 ota_data_initial.bin 0x20000 host_key.bin
+   ```
 
-![Pi-Key Internal View](images/pi-key-internal-view.png)
+6. The display restarts on the new firmware. Start the agent again. The Firmware tab now shows its version.
+7. In the Firmware tab, set the Wake Host network (it used to be built into the ESPHome image).
 
-![Pi-Key Rear View](images/pi-key-rear-view.png)
+To go back to ESPHome, put the display in download mode again and write the backup: `write_flash 0 host-key-esphome-backup.bin`.
 
-More model variants are planned.
-
-## Notes
-
-- The configuration file is created automatically on first run.
-- The Web UI is the main way to manage settings.
-- If direct Web UI protection is enabled and the password is lost, remove or edit the generated `config.json` and start again.
-- The UI and ESPHome/LVGL display implementation are project-specific and are not UniFi firmware.
+</details>

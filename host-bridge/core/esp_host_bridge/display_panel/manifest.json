@@ -1,0 +1,16 @@
+{
+  "what": "The Host Key display's pages drawn by its own UI code compiled to WebAssembly (firmware/wasm/build.py). Never edit by hand.",
+  "sources_sha256": "ab86f18f4a23324c618cdd77b0c474f267a06e5aca64f97e0ced1c101ec9abfe",
+  "firmware_commit": "517aa3674707f9374eb323bcfd9e1e1a22f6a257",
+  "firmware_dirty": true,
+  "emsdk": "7.0.1",
+  "lvgl": "9.4.0",
+  "js_sha256": "dbaf80affff21cb8289c43c628a3b355e7a74bb3dcf018244dc3a1f67f1ab74c",
+  "js_bytes": 10905,
+  "wasm_sha256": "3141662b437ea5c0eb25f8a29bfa0b06930ba192c849c87f74c574f28828a3dc",
+  "wasm_bytes": 549843,
+  "checks": [
+    "71 scenes drawn by the WebAssembly build equal the Mac renders",
+    "40 scenes fed as host lines through the panel equal the Mac renders; hits and the live path check out"
+  ]
+}

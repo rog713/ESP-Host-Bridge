@@ -1,0 +1,2903 @@
+lvgl:
+  pages:
+    - id: HOME
+      bg_color: ${THEME_BG}
+      scrollable: false
+      on_load:
+        then:
+          - lambda: |-
+              id(ui_last_page_idx) = ${PAGE_HOME};
+              id(home_bg_drawn) = false;
+              id(home_click_guard_until_ms) = millis() + 350U;
+              id(hb1_current_view) = "HOME";
+              id(hb1_view_dirty) = true;
+          - script.execute: draw_home_bg
+          - script.execute: sync_home_launchers
+      widgets:
+        - obj:
+            x: 0
+            y: 0
+            width: ${UI_W}
+            height: ${UI_H}
+            styles: [theme_shell_clear]
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - canvas:
+                  id: home_bg_canvas
+                  width: ${UI_W}
+                  height: ${UI_H}
+                  align: CENTER
+                  transparent: false
+              - obj:
+                  id: workloads_btn
+                  scrollbar_mode: "OFF"
+                  styles: [theme_shell_clear]
+                  align: TOP_LEFT
+                  width: ${HOME_TILE_W}
+                  height: ${HOME_TILE_H}
+                  checkable: false
+                  hidden: false
+                  widgets:
+                    - label:
+                        id: workloads_btn_img
+                        text: "󰍺"
+                        text_font: mdi_60
+                        styles: [theme_launcher_icon]
+                        align: CENTER
+                        x: -8
+                        y: -8
+                        clickable: false
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return (int32_t)(millis() - id(home_click_guard_until_ms)) >= 0;'
+                        then:
+                          - lvgl.page.show: WORKLOAD_VMS
+
+              - obj:
+                  id: info_btn
+                  scrollbar_mode: "OFF"
+                  styles: [theme_shell_clear]
+                  width: ${HOME_TILE_W}
+                  height: ${HOME_TILE_H}
+                  align: BOTTOM_LEFT
+                  checkable: false
+                  hidden: false
+                  widgets:
+                    - label:
+                        id: info_btn_img
+                        text: "󱱪"
+                        text_font: mdi_60
+                        styles: [theme_launcher_icon]
+                        align: CENTER
+                        x: -8
+                        y: 8
+                        clickable: false
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return (int32_t)(millis() - id(home_click_guard_until_ms)) >= 0;'
+                        then:
+                          - lvgl.page.show: Info_1
+
+              - obj:
+                  id: media_btn
+                  scrollbar_mode: "OFF"
+                  styles: [theme_shell_clear]
+                  align: TOP_RIGHT
+                  width: ${HOME_TILE_W}
+                  height: ${HOME_TILE_H}
+                  checkable: false
+                  hidden: false
+                  widgets:
+                    - label:
+                        id: media_btn_img
+                        text: "󰡨"
+                        text_font: mdi_60
+                        styles: [theme_launcher_icon]
+                        align: CENTER
+                        x: 8
+                        y: -8
+                        clickable: false
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return (int32_t)(millis() - id(home_click_guard_until_ms)) >= 0;'
+                        then:
+                          - lvgl.page.show: WORKLOADS
+
+              - obj:
+                  id: settings_btn
+                  scrollbar_mode: "OFF"
+                  styles: [theme_shell_clear]
+                  width: ${HOME_TILE_W}
+                  height: ${HOME_TILE_H}
+                  align: BOTTOM_RIGHT
+                  checkable: false
+                  hidden: false
+                  widgets:
+                    - label:
+                        id: settings_btn_img
+                        text: "󰢻"
+                        text_font: mdi_60
+                        styles: [theme_launcher_icon]
+                        align: CENTER
+                        x: 8
+                        y: 8
+                        clickable: false
+                  on_click:
+                    - if:
+                        condition:
+                          lambda: 'return (int32_t)(millis() - id(home_click_guard_until_ms)) >= 0;'
+                        then:
+                          - lvgl.page.show: Settings_1
+              - obj:
+                  id: cntr_btn_mask
+                  scrollbar_mode: "OFF"
+                  styles: [theme_shell_clear]
+                  width: 96
+                  height: 96
+                  align: CENTER
+                  radius: 48
+                  bg_color: 0x000000
+                  bg_opa: COVER
+                  border_width: 0
+                  scrollable: false
+                  clickable: false
+              - obj:
+                  id: cntr_btn
+                  scrollbar_mode: "OFF"
+                  styles: [theme_shell_clear]
+                  width: 100
+                  height: 100
+                  align: CENTER
+                  checkable: false
+                  hidden: false
+                  widgets:
+                    - label:
+                        id: cntr_btn_img
+                        text: ""
+                        text_font: mi_60
+                        styles: [theme_launcher_center_icon]
+                        align: CENTER
+                        y: -1
+                        clickable: false
+                  on_long_press:
+                    - lambda: |-
+                        id(ss_last_interaction_ms) = millis();
+                        id(display_sleeping) = false;
+                        if (id(host_power_state) == 3) {
+                          id(host_power_state) = 0;
+                          if (id(host_power_screen) != nullptr) {
+                            lv_obj_add_flag(id(host_power_screen), LV_OBJ_FLAG_HIDDEN);
+                          }
+                        }
+                        id(ss_active) = true;
+                        id(ss_need_clear) = true;
+                        id(ss_last_ms) = millis();
+                        if (id(ss_canvas) != nullptr) {
+                          lv_canvas_fill_bg(id(ss_canvas), lv_color_black(), LV_OPA_COVER);
+                        }
+                    - lvgl.page.show: Screen_Saver
+    - id: WORKLOADS
+      bg_color: ${THEME_INFO_BG}
+      scrollbar_mode: "OFF"
+
+      scrollable: false
+      on_load:
+        then:
+          - lambda: |-
+              id(ui_last_page_idx) = ${PAGE_WORKLOADS};
+              id(hb1_current_view) = "DOCKER";
+              id(hb1_view_dirty) = true;
+              // Force a redraw on page entry even if the workload payload has not changed.
+              id(docker_prev_payload).clear();
+              id(docker_dirty) = true;
+              id(docker_scroll_reset_pending) = true;
+              if (id(docker_rows_cont) != nullptr) {
+                lv_obj_scroll_to_y(id(docker_rows_cont), 0, LV_ANIM_OFF);
+              }
+
+          - script.execute: sync_workload_platform_labels
+          - script.execute: sync_docker_ui
+          - script.execute:
+              id: sync_workload_header_dots
+              current_page: ${PAGE_WORKLOADS}
+
+      on_swipe_up:
+        then:
+          - if:
+              condition:
+                lambda: 'return !id(gesture_capture_active);'
+              then:
+                - lvgl.page.show: HOME
+      on_swipe_left:
+        then:
+          - if:
+              condition:
+                lambda: 'return !id(gesture_capture_active);'
+              then:
+                - script.execute:
+                    id: show_next_workload_page
+                    current_page: ${PAGE_WORKLOADS}
+      on_swipe_right:
+        then:
+          - if:
+              condition:
+                lambda: 'return !id(gesture_capture_active);'
+              then:
+                - script.execute:
+                    id: show_prev_workload_page
+                    current_page: ${PAGE_WORKLOADS}
+      widgets:
+        - obj:
+            x: 0
+            y: 0
+            width: ${UI_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  id: docker_header
+                  x: 0
+                  y: 0
+                  width: 100%
+                  height: 60
+                  styles: [theme_header_shell]
+                  clickable: true
+                  on_long_press:
+                    - lvgl.page.show: HOME
+                  widgets:
+                    - label:
+                        id: workloads_header_title
+                        align: CENTER
+                        x: 0
+                        y: 0
+                        width: 244
+                        text_align: CENTER
+                        styles: [theme_header_title]
+                        text: "Docker"
+                    - obj:
+                        id: workloads_page1_dots
+                        align: RIGHT_MID
+                        x: -16
+                        width: 50
+                        height: 10
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        scrollbar_mode: "OFF"
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - obj:
+                              id: docker_deck_dot_0
+                              x: 0
+                              y: 1
+                              width: 8
+                              height: 8
+                              radius: 4
+                              styles: [theme_dot_active]
+                          - obj:
+                              id: docker_deck_dot_1
+                              x: 13
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              id: docker_deck_dot_2
+                              x: 26
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              id: docker_deck_dot_3
+                              x: 39
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+              - obj:
+                  align: CENTER
+                  x: 0
+                  y: 0
+                  width: ${INFO_FRAME_W}
+                  height: ${UI_H}
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: docker_hint_label
+                        align: TOP_MID
+                        y: 68
+                        styles: [theme_hint_label]
+                        text: "Swipe up to HOME"
+                    - obj:
+                        id: docker_rows_cont
+                        align: TOP_MID
+                        x: 0
+                        y: 88
+                        width: 375
+                        height: 190
+                        bg_opa: TRANSP
+                        radius: 0
+                        border_width: 0
+                        pad_top: 8
+                        pad_bottom: 8
+                        pad_left: 0
+                        pad_right: 0
+                        scrollable: false
+                        scrollbar_mode: "OFF"
+                        widgets:
+                          - obj:
+                              id: docker_row_0_card
+                              x: 8
+                              y: 4
+                              width: 359
+                              height: 52
+                              scrollable: false
+                              styles: [theme_service_row_card]
+                              clickable: true
+                              on_long_press:
+                                - script.execute:
+                                    id: open_docker_modal
+                                    row: 0
+                              widgets:
+                                - label:
+                                    id: docker_row_0_icon
+                                    align: LEFT_MID
+                                    x: 16
+                                    y: 0
+                                    text_color: 0x67E8F9
+                                    text_font: mdi_22_docker
+                                    bg_opa: TRANSP
+                                    text: "󰡨"
+                                    clickable: false
+                                - label:
+                                    id: docker_row_0_name
+                                    align: LEFT_MID
+                                    x: 48
+                                    y: 0
+                                    width: 194
+                                    long_mode: DOT
+                                    text_color: 0xE6F0FF
+                                    text_font: arimo_16
+                                    bg_opa: TRANSP
+                                    text: "--"
+                                    clickable: false
+                                - label:
+                                    id: docker_row_0_state
+                                    align: RIGHT_MID
+                                    x: -16
+                                    width: 90
+                                    text_align: CENTER
+                                    styles: [theme_service_state_chip]
+                                    text: "--"
+                                    clickable: false
+                          - obj:
+                              id: docker_row_1_card
+                              x: 8
+                              y: 66
+                              width: 359
+                              height: 52
+                              scrollable: false
+                              styles: [theme_service_row_card]
+                              clickable: true
+                              on_long_press:
+                                - script.execute:
+                                    id: open_docker_modal
+                                    row: 1
+                              widgets:
+                                - label:
+                                    id: docker_row_1_icon
+                                    align: LEFT_MID
+                                    x: 16
+                                    y: 0
+                                    text_color: 0x67E8F9
+                                    text_font: mdi_22_docker
+                                    bg_opa: TRANSP
+                                    text: "󰡨"
+                                    clickable: false
+                                - label:
+                                    id: docker_row_1_name
+                                    align: LEFT_MID
+                                    x: 48
+                                    y: 0
+                                    width: 194
+                                    long_mode: DOT
+                                    text_color: 0xE6F0FF
+                                    text_font: arimo_16
+                                    bg_opa: TRANSP
+                                    text: "--"
+                                    clickable: false
+                                - label:
+                                    id: docker_row_1_state
+                                    align: RIGHT_MID
+                                    x: -16
+                                    width: 90
+                                    text_align: CENTER
+                                    styles: [theme_service_state_chip]
+                                    text: "--"
+                                    clickable: false
+                          - obj:
+                              id: docker_row_2_card
+                              x: 8
+                              y: 128
+                              width: 359
+                              height: 52
+                              scrollable: false
+                              styles: [theme_service_row_card]
+                              clickable: true
+                              on_long_press:
+                                - script.execute:
+                                    id: open_docker_modal
+                                    row: 2
+                              widgets:
+                                - label:
+                                    id: docker_row_2_icon
+                                    align: LEFT_MID
+                                    x: 16
+                                    y: 0
+                                    text_color: 0x67E8F9
+                                    text_font: mdi_22_docker
+                                    bg_opa: TRANSP
+                                    text: "󰡨"
+                                    clickable: false
+                                - label:
+                                    id: docker_row_2_name
+                                    align: LEFT_MID
+                                    x: 48
+                                    y: 0
+                                    width: 194
+                                    long_mode: DOT
+                                    text_color: 0xE6F0FF
+                                    text_font: arimo_16
+                                    bg_opa: TRANSP
+                                    text: "--"
+                                    clickable: false
+                                - label:
+                                    id: docker_row_2_state
+                                    align: RIGHT_MID
+                                    x: -16
+                                    width: 90
+                                    text_align: CENTER
+                                    styles: [theme_service_state_chip]
+                                    text: "--"
+                                    clickable: false
+                    - label:
+                        id: docker_loading_label
+                        align: TOP_RIGHT
+                        x: -18
+                        y: 68
+                        text_color: 0xaaaaaa
+                        text_font: arimo
+                        bg_opa: TRANSP
+                        text: "Loading..."
+                    - label:
+                        id: docker_empty_icon
+                        hidden: true
+                        align: CENTER
+                        y: -2
+                        text_color: 0x67E8F9
+                        text_font: mdi_60
+                        bg_opa: TRANSP
+                        text: "󰡨"
+                    - label:
+                        id: docker_empty_title
+                        hidden: true
+                        align: CENTER
+                        y: 44
+                        text_color: 0xE6F0FF
+                        text_font: arimo
+                        bg_opa: TRANSP
+                        text: "No container data"
+                    - label:
+                        id: docker_empty_subtitle
+                        hidden: true
+                        align: CENTER
+                        y: 72
+                        width: 300
+                        text_align: CENTER
+                        text_color: 0x93C5FD
+                        text_font: arimo_14
+                        bg_opa: TRANSP
+                        text: "Waiting for host metrics"
+
+    - id: Settings_1
+      bg_color: ${THEME_INFO_BG}
+      scrollable: false
+      on_load:
+        then:
+          - lambda: |-
+              id(ui_last_page_idx) = ${PAGE_SETTINGS_1};
+              if (id(screen_brightness_sub1_slider) != nullptr) {
+                int v = (int)id(screen_brightness).state;
+                if (v < 0) v = 0;
+                if (v > 255) v = 255;
+                lv_slider_set_value(id(screen_brightness_sub1_slider), v, LV_ANIM_OFF);
+              }
+          - script.execute:
+              id: sync_control_header_dots
+              current_page: ${PAGE_SETTINGS_1}
+      on_swipe_up:
+        then:
+          - if:
+              condition:
+                lambda: 'return !id(gesture_capture_active);'
+              then:
+                - lvgl.page.show: HOME
+      on_swipe_left:
+        then:
+          - if:
+              condition:
+                lambda: 'return !id(gesture_capture_active);'
+              then:
+                - script.execute:
+                    id: navigate_control_page
+                    current_page: ${PAGE_SETTINGS_1}
+      on_swipe_right:
+        then:
+          - if:
+              condition:
+                lambda: 'return !id(gesture_capture_active);'
+              then:
+                - script.execute:
+                    id: navigate_control_page
+                    current_page: ${PAGE_SETTINGS_1}
+      widgets:
+        - obj:
+            x: 0
+            y: 0
+            width: ${UI_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  id: settings_1_header
+                  x: 0
+                  y: 0
+                  width: 100%
+                  height: 60
+                  styles: [theme_header_shell]
+                  clickable: true
+                  on_long_press:
+                    - lvgl.page.show: HOME
+                  widgets:
+                    - label:
+                        align: CENTER
+                        styles: [theme_header_title]
+                        text: "Settings"
+                    - obj:
+                        id: settings_1_control_dots
+                        align: RIGHT_MID
+                        x: -16
+                        width: 46
+                        height: 10
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        scrollbar_mode: "OFF"
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - obj:
+                              x: 0
+                              y: 1
+                              width: 8
+                              height: 8
+                              radius: 4
+                              styles: [theme_dot_active]
+                          - obj:
+                              x: 13
+                              y: 2
+                              width: 8
+                              height: 8
+                              radius: 4
+                              styles: [theme_dot_inactive]
+              - obj:
+                  align: CENTER
+                  x: 0
+                  y: 0
+                  width: ${INFO_FRAME_W}
+                  height: ${UI_H}
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: settings_1_hint_label
+                        align: TOP_MID
+                        y: 70
+                        styles: [theme_hint_label]
+                        text: "Swipe left/right"
+                    - label:
+                        align: TOP_MID
+                        y: 124
+                        text_color: 0xffffff
+                        text_font: arimo
+                        bg_opa: TRANSP
+                        text: "Screen Brightness"
+                    - slider:
+                        id: screen_brightness_sub1_slider
+                        align: TOP_MID
+                        y: 162
+                        width: 236
+                        height: 10
+                        min_value: 0
+                        max_value: 255
+                        value: 255
+                        on_press:
+                          - lambda: |-
+                              id(gesture_capture_active) = true;
+                        on_release:
+                          - lambda: |-
+                              id(gesture_capture_active) = false;
+                        on_value:
+                          - lambda: |-
+                              const int v = lv_slider_get_value(id(screen_brightness_sub1_slider));
+                              auto call = id(screen_brightness).make_call();
+                              call.set_value((float)v);
+                              call.perform();
+    - id: Settings_2
+      bg_color: ${THEME_INFO_BG}
+      scrollbar_mode: "OFF"
+      scrollable: false
+      widgets:
+        - obj:
+            x: 0
+            y: 0
+            width: ${UI_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  id: settings_header
+                  x: 0
+                  y: 0
+                  width: 100%
+                  height: 60
+                  styles: [theme_header_shell]
+                  clickable: true
+                  on_long_press:
+                    - lvgl.page.show: HOME
+                  widgets:
+                    - label:
+                        align: CENTER
+                        styles: [theme_header_title]
+                        text: "Settings"
+                    - obj:
+                        id: settings_2_control_dots
+                        align: RIGHT_MID
+                        x: -16
+                        width: 46
+                        height: 10
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        scrollbar_mode: "OFF"
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - obj:
+                              x: 0
+                              y: 2
+                              width: 8
+                              height: 8
+                              radius: 4
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 13
+                              y: 1
+                              width: 8
+                              height: 8
+                              radius: 4
+                              styles: [theme_dot_active]
+              - obj:
+                  align: CENTER
+                  x: 0
+                  y: 0
+                  width: ${INFO_FRAME_W}
+                  height: ${UI_H}
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: settings_2_hint_label
+                        align: TOP_MID
+                        y: 66
+                        styles: [theme_hint_label]
+                        text: "Swipe left/right"
+                    - label:
+                        id: power_status_label
+                        align: TOP_MID
+                        y: 70
+                        text_color: 0xaaaaaa
+                        text_font: arimo
+                        bg_opa: TRANSP
+                        text: "Rebooting..."
+                        hidden: true
+
+                    - obj:
+                        id: shutdown_btn
+                        align: TOP_MID
+                        y: 104
+                        width: 320
+                        height: 52
+                        clickable: true
+                        scrollable: false
+                        styles: [theme_service_row_card]
+                        on_press:
+                          - lambda: |-
+                              id(host_power_hold_target) = 1;
+                              id(host_power_hold_start_ms) = millis();
+                              if (id(shutdown_hold_fill) != nullptr) {
+                                lv_obj_set_width(id(shutdown_hold_fill), 0);
+                                lv_obj_clear_flag(id(shutdown_hold_fill), LV_OBJ_FLAG_HIDDEN);
+                              }
+                              if (id(restart_hold_fill) != nullptr) {
+                                lv_obj_set_width(id(restart_hold_fill), 0);
+                                lv_obj_add_flag(id(restart_hold_fill), LV_OBJ_FLAG_HIDDEN);
+                              }
+                        on_release:
+                          - lambda: |-
+                              if (id(host_power_hold_target) == 1) {
+                                id(host_power_hold_target) = 0;
+                                id(host_power_hold_start_ms) = 0;
+                              }
+                              if (id(shutdown_hold_fill) != nullptr) {
+                                lv_obj_set_width(id(shutdown_hold_fill), 0);
+                                lv_obj_add_flag(id(shutdown_hold_fill), LV_OBJ_FLAG_HIDDEN);
+                              }
+                        on_long_press:
+                          - lambda: |-
+                              id(host_power_hold_target) = 0;
+                              id(host_power_hold_start_ms) = 0;
+                              if (id(shutdown_hold_fill) != nullptr) {
+                                lv_obj_set_width(id(shutdown_hold_fill), 0);
+                                lv_obj_add_flag(id(shutdown_hold_fill), LV_OBJ_FLAG_HIDDEN);
+                              }
+                              if (id(power_status_label) != nullptr) {
+                                lv_label_set_text(id(power_status_label), "Shutting down...");
+                                lv_obj_clear_flag(id(power_status_label), LV_OBJ_FLAG_HIDDEN);
+                              }
+                          - uart.write:
+                              id: usb_cdc_data
+                              data: "CMD=shutdown\n"
+                        widgets:
+                          - obj:
+                              id: shutdown_hold_fill
+                              align: BOTTOM_MID
+                              y: -6
+                              width: 0
+                              height: 4
+                              bg_color: 0x60A5FA
+                              bg_opa: COVER
+                              radius: 3
+                              border_width: 0
+                              hidden: true
+                          - label:
+                              align: CENTER
+                              styles: [theme_header_title]
+                              text: "Shutdown"
+
+                    - obj:
+                        id: restart_btn
+                        align: TOP_MID
+                        y: 192
+                        width: 320
+                        height: 52
+                        clickable: true
+                        scrollable: false
+                        styles: [theme_service_row_card]
+                        on_press:
+                          - lambda: |-
+                              id(host_power_hold_target) = 2;
+                              id(host_power_hold_start_ms) = millis();
+                              if (id(restart_hold_fill) != nullptr) {
+                                lv_obj_set_width(id(restart_hold_fill), 0);
+                                lv_obj_clear_flag(id(restart_hold_fill), LV_OBJ_FLAG_HIDDEN);
+                              }
+                              if (id(shutdown_hold_fill) != nullptr) {
+                                lv_obj_set_width(id(shutdown_hold_fill), 0);
+                                lv_obj_add_flag(id(shutdown_hold_fill), LV_OBJ_FLAG_HIDDEN);
+                              }
+                        on_release:
+                          - lambda: |-
+                              if (id(host_power_hold_target) == 2) {
+                                id(host_power_hold_target) = 0;
+                                id(host_power_hold_start_ms) = 0;
+                              }
+                              if (id(restart_hold_fill) != nullptr) {
+                                lv_obj_set_width(id(restart_hold_fill), 0);
+                                lv_obj_add_flag(id(restart_hold_fill), LV_OBJ_FLAG_HIDDEN);
+                              }
+                        on_long_press:
+                          - lambda: |-
+                              id(host_power_hold_target) = 0;
+                              id(host_power_hold_start_ms) = 0;
+                              if (id(restart_hold_fill) != nullptr) {
+                                lv_obj_set_width(id(restart_hold_fill), 0);
+                                lv_obj_add_flag(id(restart_hold_fill), LV_OBJ_FLAG_HIDDEN);
+                              }
+                              if (id(power_status_label) != nullptr) {
+                                lv_label_set_text(id(power_status_label), "Rebooting...");
+                                lv_obj_clear_flag(id(power_status_label), LV_OBJ_FLAG_HIDDEN);
+                              }
+                          - uart.write:
+                              id: usb_cdc_data
+                              data: "CMD=restart\n"
+                        widgets:
+                          - obj:
+                              id: restart_hold_fill
+                              align: BOTTOM_MID
+                              y: -6
+                              width: 0
+                              height: 4
+                              bg_color: 0x60A5FA
+                              bg_opa: COVER
+                              radius: 3
+                              border_width: 0
+                              hidden: true
+                          - label:
+                              align: CENTER
+                              styles: [theme_header_title]
+                              text: "Restart"
+      on_swipe_up:
+        then:
+          - if:
+              condition:
+                lambda: 'return !id(gesture_capture_active);'
+              then:
+                - lvgl.page.show: HOME
+      on_swipe_left:
+        then:
+          - if:
+              condition:
+                lambda: 'return !id(gesture_capture_active);'
+              then:
+                - script.execute:
+                    id: navigate_control_page
+                    current_page: ${PAGE_SETTINGS_2}
+      on_swipe_right:
+        then:
+          - if:
+              condition:
+                lambda: 'return !id(gesture_capture_active);'
+              then:
+                - script.execute:
+                    id: navigate_control_page
+                    current_page: ${PAGE_SETTINGS_2}
+      on_load:
+        then:
+          - lambda: |-
+              id(ui_last_page_idx) = ${PAGE_SETTINGS_2};
+
+              // Power buttons: narrower for easier edge swipes + refreshed glass style.
+              if (id(shutdown_btn) != nullptr) {
+                lv_obj_set_style_radius(id(shutdown_btn), 18, 0);
+                lv_obj_set_style_bg_grad_dir(id(shutdown_btn), LV_GRAD_DIR_VER, 0);
+                lv_obj_set_style_bg_color(id(shutdown_btn), lv_color_make(0x10, 0x2D, 0x6C), 0);
+                lv_obj_set_style_bg_grad_color(id(shutdown_btn), lv_color_make(0x0A, 0x1F, 0x4E), 0);
+                lv_obj_set_style_bg_opa(id(shutdown_btn), LV_OPA_80, 0);
+                lv_obj_set_style_border_width(id(shutdown_btn), 1, 0);
+                lv_obj_set_style_border_color(id(shutdown_btn), lv_color_make(0x6B, 0x9D, 0xF2), 0);
+                lv_obj_set_style_border_opa(id(shutdown_btn), LV_OPA_70, 0);
+                lv_obj_set_style_outline_width(id(shutdown_btn), 1, 0);
+                lv_obj_set_style_outline_color(id(shutdown_btn), lv_color_make(0xC7, 0xDF, 0xFF), 0);
+                lv_obj_set_style_outline_opa(id(shutdown_btn), LV_OPA_20, 0);
+                lv_obj_set_style_shadow_width(id(shutdown_btn), 16, 0);
+                lv_obj_set_style_shadow_ofs_y(id(shutdown_btn), 6, 0);
+                lv_obj_set_style_shadow_color(id(shutdown_btn), lv_color_make(0x00, 0x00, 0x00), 0);
+                lv_obj_set_style_shadow_opa(id(shutdown_btn), LV_OPA_40, 0);
+              }
+
+              if (id(restart_btn) != nullptr) {
+                lv_obj_set_style_radius(id(restart_btn), 18, 0);
+                lv_obj_set_style_bg_grad_dir(id(restart_btn), LV_GRAD_DIR_VER, 0);
+                lv_obj_set_style_bg_color(id(restart_btn), lv_color_make(0x10, 0x2D, 0x6C), 0);
+                lv_obj_set_style_bg_grad_color(id(restart_btn), lv_color_make(0x0A, 0x1F, 0x4E), 0);
+                lv_obj_set_style_bg_opa(id(restart_btn), LV_OPA_80, 0);
+                lv_obj_set_style_border_width(id(restart_btn), 1, 0);
+                lv_obj_set_style_border_color(id(restart_btn), lv_color_make(0x6B, 0x9D, 0xF2), 0);
+                lv_obj_set_style_border_opa(id(restart_btn), LV_OPA_70, 0);
+                lv_obj_set_style_outline_width(id(restart_btn), 1, 0);
+                lv_obj_set_style_outline_color(id(restart_btn), lv_color_make(0xC7, 0xDF, 0xFF), 0);
+                lv_obj_set_style_outline_opa(id(restart_btn), LV_OPA_20, 0);
+                lv_obj_set_style_shadow_width(id(restart_btn), 16, 0);
+                lv_obj_set_style_shadow_ofs_y(id(restart_btn), 6, 0);
+                lv_obj_set_style_shadow_color(id(restart_btn), lv_color_make(0x00, 0x00, 0x00), 0);
+                lv_obj_set_style_shadow_opa(id(restart_btn), LV_OPA_40, 0);
+              }
+              if (id(host_power_wake_btn) != nullptr) {
+                lv_obj_set_style_radius(id(host_power_wake_btn), 18, 0);
+                lv_obj_set_style_bg_grad_dir(id(host_power_wake_btn), LV_GRAD_DIR_VER, 0);
+                lv_obj_set_style_bg_color(id(host_power_wake_btn), lv_color_make(0x10, 0x2D, 0x6C), 0);
+                lv_obj_set_style_bg_grad_color(id(host_power_wake_btn), lv_color_make(0x0A, 0x1F, 0x4E), 0);
+                lv_obj_set_style_bg_opa(id(host_power_wake_btn), LV_OPA_80, 0);
+                lv_obj_set_style_border_width(id(host_power_wake_btn), 1, 0);
+                lv_obj_set_style_border_color(id(host_power_wake_btn), lv_color_make(0x6B, 0x9D, 0xF2), 0);
+                lv_obj_set_style_border_opa(id(host_power_wake_btn), LV_OPA_70, 0);
+                lv_obj_set_style_outline_width(id(host_power_wake_btn), 1, 0);
+                lv_obj_set_style_outline_color(id(host_power_wake_btn), lv_color_make(0xC7, 0xDF, 0xFF), 0);
+                lv_obj_set_style_outline_opa(id(host_power_wake_btn), LV_OPA_20, 0);
+                lv_obj_set_style_shadow_width(id(host_power_wake_btn), 16, 0);
+                lv_obj_set_style_shadow_ofs_y(id(host_power_wake_btn), 6, 0);
+                lv_obj_set_style_shadow_color(id(host_power_wake_btn), lv_color_make(0x00, 0x00, 0x00), 0);
+                lv_obj_set_style_shadow_opa(id(host_power_wake_btn), LV_OPA_40, 0);
+              }
+              if (id(host_power_dismiss_btn) != nullptr) {
+                lv_obj_set_style_radius(id(host_power_dismiss_btn), 18, 0);
+                lv_obj_set_style_bg_grad_dir(id(host_power_dismiss_btn), LV_GRAD_DIR_VER, 0);
+                lv_obj_set_style_bg_color(id(host_power_dismiss_btn), lv_color_make(0x10, 0x2D, 0x6C), 0);
+                lv_obj_set_style_bg_grad_color(id(host_power_dismiss_btn), lv_color_make(0x0A, 0x1F, 0x4E), 0);
+                lv_obj_set_style_bg_opa(id(host_power_dismiss_btn), LV_OPA_80, 0);
+                lv_obj_set_style_border_width(id(host_power_dismiss_btn), 1, 0);
+                lv_obj_set_style_border_color(id(host_power_dismiss_btn), lv_color_make(0x6B, 0x9D, 0xF2), 0);
+                lv_obj_set_style_border_opa(id(host_power_dismiss_btn), LV_OPA_70, 0);
+                lv_obj_set_style_outline_width(id(host_power_dismiss_btn), 1, 0);
+                lv_obj_set_style_outline_color(id(host_power_dismiss_btn), lv_color_make(0xC7, 0xDF, 0xFF), 0);
+                lv_obj_set_style_outline_opa(id(host_power_dismiss_btn), LV_OPA_20, 0);
+                lv_obj_set_style_shadow_width(id(host_power_dismiss_btn), 16, 0);
+                lv_obj_set_style_shadow_ofs_y(id(host_power_dismiss_btn), 6, 0);
+                lv_obj_set_style_shadow_color(id(host_power_dismiss_btn), lv_color_make(0x00, 0x00, 0x00), 0);
+                lv_obj_set_style_shadow_opa(id(host_power_dismiss_btn), LV_OPA_40, 0);
+              }
+          - script.execute:
+              id: sync_control_header_dots
+              current_page: ${PAGE_SETTINGS_2}
+    - id: Info_2
+      bg_color: ${THEME_INFO_BG}
+      scrollbar_mode: "OFF"
+      scrollable: false
+      on_load:
+        then:
+          - lambda: |-
+              id(ui_last_page_idx) = ${PAGE_SYSTEM};
+              if (id(sys_graph) != nullptr) {
+                lv_canvas_fill_bg(id(sys_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+              }
+              id(sys_redraw_pending) = true;
+          - script.execute:
+              id: sync_info_header_dots
+              current_page: ${PAGE_SYSTEM}
+          - script.execute: redraw_sys_graph
+      on_swipe_up:
+        then:
+          - lvgl.page.show: HOME
+      on_swipe_left:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_SYSTEM}
+              direction: 1
+      on_swipe_right:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_SYSTEM}
+              direction: -1
+      widgets:
+        - obj:
+            x: 0
+            y: 0
+            width: ${UI_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  id: sys_header
+                  x: 0
+                  y: 0
+                  width: 100%
+                  height: 60
+                  styles: [theme_header_shell]
+                  clickable: true
+                  on_long_press:
+                    - lvgl.page.show: HOME
+                  widgets:
+                    - label:
+                        id: sys_header_title
+                        align: CENTER
+                        x: 0
+                        y: 0
+                        width: 244
+                        text_align: CENTER
+                        styles: [theme_header_title]
+                        text: "SYSTEM"
+                    - obj:
+                        id: info_system_dots
+                        align: TOP_LEFT
+                        x: 334
+                        y: 25
+                        width: 106
+                        height: 10
+                        hidden: true
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        scrollbar_mode: "OFF"
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - obj:
+                              x: 0
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 12
+                              y: 1
+                              width: 8
+                              height: 8
+                              radius: 4
+                              styles: [theme_dot_active]
+                          - obj:
+                              x: 24
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 36
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 48
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 60
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 72
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 84
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 96
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+              - obj:
+                  align: CENTER
+                  x: 0
+                  y: 0
+                  width: ${INFO_FRAME_W}
+                  height: ${UI_H}
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: sys_hint_label
+                        align: TOP_MID
+                        y: 66
+                        styles: [theme_hint_label]
+                        text: "Swipe left/right"
+                    - obj:
+                        id: sys_card
+                        align: TOP_MID
+                        y: ${INFO_CARD_Y_COMPACT}
+                        width: ${INFO_CARD_W}
+                        height: ${INFO_CARD_H_COMPACT}
+                        scrollable: false
+                        styles: [theme_info_card]
+                        widgets:
+                          - obj:
+                              id: sys_stats
+                              x: 0
+                              y: 12
+                              width: 100%
+                              height: 72
+                              bg_opa: TRANSP
+                              border_width: 0
+                              pad_all: 0
+                              widgets:
+                                - obj:
+                                    id: sys_cpu_dot
+                                    x: 25
+                                    y: 10
+                                    width: 10
+                                    height: 10
+                                    bg_color: 0x38BDF8
+                                    bg_opa: COVER
+                                    border_width: 0
+                                - label:
+                                    id: sys_cpu_title
+                                    x: 42
+                                    y: 6
+                                    styles: [theme_metric_label]
+                                    text: "CPU"
+                                - label:
+                                    id: sys_cpu_value
+                                    x: 42
+                                    y: 26
+                                    width: 62
+                                    styles: [theme_metric_value_primary]
+                                    long_mode: CLIP
+                                    text: "--"
+                                - label:
+                                    id: sys_cpu_unit
+                                    x: 108
+                                    y: 40
+                                    styles: [theme_metric_label]
+                                    text: "%"
+
+                                - obj:
+                                    id: sys_mem_dot
+                                    x: 208
+                                    y: 10
+                                    width: 10
+                                    height: 10
+                                    bg_color: 0xA855F7
+                                    bg_opa: COVER
+                                    border_width: 0
+                                - label:
+                                    id: sys_mem_title
+                                    x: 226
+                                    y: 6
+                                    styles: [theme_metric_label]
+                                    text: "MEMORY"
+                                - label:
+                                    id: sys_mem_value
+                                    x: 226
+                                    y: 26
+                                    width: 52
+                                    styles: [theme_metric_value_alt]
+                                    long_mode: CLIP
+                                    text: "--"
+                                - label:
+                                    id: sys_mem_unit
+                                    x: 282
+                                    y: 40
+                                    styles: [theme_metric_label]
+                                    text: "%"
+
+                          - obj:
+                              id: sys_chart_box
+                              x: 20
+                              y: 88
+                              width: ${INFO_CHART_BOX_W}
+                              height: ${INFO_CHART_BOX_H}
+                              styles: [theme_chart_box]
+                              widgets:
+                                - canvas:
+                                    id: sys_graph
+                                    align: CENTER
+                                    width: ${INFO_CHART_CANVAS_W}
+                                    height: ${INFO_CHART_CANVAS_H}
+                                    transparent: false
+                                - label:
+                                    id: sys_loading_label
+                                    align: TOP_RIGHT
+                                    x: -8
+                                    y: 8
+                                    styles: [theme_neutral_badge]
+                                    text: "NO DATA"
+    - id: Info_3
+      bg_color: ${THEME_INFO_BG}
+      scrollbar_mode: "OFF"
+      scrollable: false
+      on_load:
+        then:
+          - lambda: |-
+              id(ui_last_page_idx) = ${PAGE_CPU_TEMP};
+              if (id(cpu_temp_graph) != nullptr) {
+                lv_canvas_fill_bg(id(cpu_temp_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+              }
+              id(temp_redraw_pending) = true;
+          - script.execute:
+              id: sync_info_header_dots
+              current_page: ${PAGE_CPU_TEMP}
+          - script.execute: redraw_cpu_temp_graph
+      on_swipe_up:
+        then:
+          - lvgl.page.show: HOME
+      on_swipe_left:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_CPU_TEMP}
+              direction: 1
+      on_swipe_right:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_CPU_TEMP}
+              direction: -1
+      widgets:
+        - obj:
+            x: 0
+            y: 0
+            width: ${UI_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  id: cpu_temp_header
+                  x: 0
+                  y: 0
+                  width: 100%
+                  height: 60
+                  styles: [theme_header_shell]
+                  clickable: true
+                  on_long_press:
+                    - lvgl.page.show: HOME
+                  widgets:
+                    - label:
+                        id: cpu_temp_header_title
+                        align: CENTER
+                        x: 0
+                        y: 0
+                        width: 244
+                        text_align: CENTER
+                        styles: [theme_header_title]
+                        text: "CPU TEMP"
+                    - obj:
+                        id: info_cpu_temp_dots
+                        align: TOP_LEFT
+                        x: 334
+                        y: 25
+                        width: 106
+                        height: 10
+                        hidden: true
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        scrollbar_mode: "OFF"
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - obj:
+                              x: 0
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 12
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 24
+                              y: 1
+                              width: 8
+                              height: 8
+                              radius: 4
+                              styles: [theme_dot_active]
+                          - obj:
+                              x: 36
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 48
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 60
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 72
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 84
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 96
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+              - obj:
+                  align: CENTER
+                  x: 0
+                  y: 0
+                  width: ${INFO_FRAME_W}
+                  height: ${UI_H}
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: cpu_temp_hint_label
+                        align: TOP_MID
+                        y: 66
+                        styles: [theme_hint_label]
+                        text: "Swipe left/right"
+                    - obj:
+                        id: cpu_temp_card
+                        align: TOP_MID
+                        y: ${INFO_CARD_Y_COMPACT}
+                        width: ${INFO_CARD_W}
+                        height: ${INFO_CARD_H_COMPACT}
+                        scrollable: false
+                        styles: [theme_info_card]
+                        widgets:
+                          - obj:
+                              id: cpu_temp_stats
+                              x: 0
+                              y: 12
+                              width: 100%
+                              height: 72
+                              bg_opa: TRANSP
+                              border_width: 0
+                              pad_all: 0
+                              widgets:
+                                - obj:
+                                    id: cpu_temp_dot
+                                    x: 25
+                                    y: 10
+                                    width: 10
+                                    height: 10
+                                    bg_color: 0x38BDF8
+                                    bg_opa: COVER
+                                    border_width: 0
+                                - label:
+                                    id: cpu_temp_title
+                                    x: 42
+                                    y: 6
+                                    styles: [theme_metric_label]
+                                    text: "CPU TEMP"
+                                - label:
+                                    id: cpu_temp_value
+                                    x: 42
+                                    y: 26
+                                    width: 62
+                                    styles: [theme_metric_value_primary]
+                                    long_mode: CLIP
+                                    text: "--"
+                                - label:
+                                    id: cpu_temp_unit
+                                    x: 108
+                                    y: 40
+                                    styles: [theme_metric_label]
+                                    text: "°C"
+
+                          - obj:
+                              id: cpu_temp_chart_box
+                              x: 20
+                              y: 88
+                              width: ${INFO_CHART_BOX_W}
+                              height: ${INFO_CHART_BOX_H}
+                              styles: [theme_chart_box]
+                              widgets:
+                                - canvas:
+                                    id: cpu_temp_graph
+                                    align: CENTER
+                                    width: ${INFO_CHART_CANVAS_W}
+                                    height: ${INFO_CHART_CANVAS_H}
+                                    transparent: false
+                                - label:
+                                    id: cpu_temp_loading_label
+                                    align: TOP_RIGHT
+                                    x: -8
+                                    y: 8
+                                    styles: [theme_neutral_badge]
+                                    text: "NO DATA"
+    - id: Info_4
+      bg_color: ${THEME_INFO_BG}
+      scrollbar_mode: "OFF"
+      scrollable: false
+      on_load:
+        then:
+          - lambda: |-
+              id(ui_last_page_idx) = ${PAGE_DISK_TEMP};
+              if (id(disk_temp_graph) != nullptr) {
+                lv_canvas_fill_bg(id(disk_temp_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+              }
+              id(disk_temp_redraw_pending) = true;
+          - script.execute:
+              id: sync_info_header_dots
+              current_page: ${PAGE_DISK_TEMP}
+          - script.execute: redraw_disk_temp_graph
+      on_swipe_up:
+        then:
+          - lvgl.page.show: HOME
+      on_swipe_left:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_DISK_TEMP}
+              direction: 1
+      on_swipe_right:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_DISK_TEMP}
+              direction: -1
+      widgets:
+        - obj:
+            x: 0
+            y: 0
+            width: ${UI_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  id: disk_temp_header
+                  x: 0
+                  y: 0
+                  width: 100%
+                  height: 60
+                  styles: [theme_header_shell]
+                  clickable: true
+                  on_long_press:
+                    - lvgl.page.show: HOME
+                  widgets:
+                    - label:
+                        id: disk_temp_header_title
+                        align: CENTER
+                        x: 0
+                        y: 0
+                        width: 244
+                        text_align: CENTER
+                        styles: [theme_header_title]
+                        text: "DISK TEMP"
+                    - obj:
+                        id: info_disk_temp_dots
+                        align: TOP_LEFT
+                        x: 334
+                        y: 25
+                        width: 106
+                        height: 10
+                        hidden: true
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        scrollbar_mode: "OFF"
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - obj:
+                              x: 0
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 12
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 24
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 36
+                              y: 1
+                              width: 8
+                              height: 8
+                              radius: 4
+                              styles: [theme_dot_active]
+                          - obj:
+                              x: 48
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 60
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 72
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 84
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 96
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+              - obj:
+                  align: CENTER
+                  x: 0
+                  y: 0
+                  width: ${INFO_FRAME_W}
+                  height: ${UI_H}
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: disk_temp_hint_label
+                        align: TOP_MID
+                        y: 66
+                        styles: [theme_hint_label]
+                        text: "Swipe left/right"
+                    - obj:
+                        id: disk_temp_card
+                        align: TOP_MID
+                        y: ${INFO_CARD_Y_COMPACT}
+                        width: ${INFO_CARD_W}
+                        height: ${INFO_CARD_H_COMPACT}
+                        scrollable: false
+                        styles: [theme_info_card]
+                        widgets:
+                          - obj:
+                              id: disk_temp_stats
+                              x: 0
+                              y: 12
+                              width: 100%
+                              height: 72
+                              bg_opa: TRANSP
+                              border_width: 0
+                              pad_all: 0
+                              widgets:
+                                - obj:
+                                    id: disk_temp_dot
+                                    x: 25
+                                    y: 10
+                                    width: 10
+                                    height: 10
+                                    bg_color: 0xA855F7
+                                    bg_opa: COVER
+                                    border_width: 0
+                                - label:
+                                    id: disk_temp_title
+                                    x: 42
+                                    y: 6
+                                    styles: [theme_metric_label]
+                                    text: "DISK TEMP"
+                                - label:
+                                    id: disk_temp_value
+                                    x: 42
+                                    y: 26
+                                    width: 62
+                                    styles: [theme_metric_value_alt]
+                                    long_mode: CLIP
+                                    text: "--"
+                                - label:
+                                    id: disk_temp_unit
+                                    x: 108
+                                    y: 40
+                                    styles: [theme_metric_label]
+                                    text: "°C"
+
+                          - obj:
+                              id: disk_temp_chart_box
+                              x: 20
+                              y: 88
+                              width: ${INFO_CHART_BOX_W}
+                              height: ${INFO_CHART_BOX_H}
+                              styles: [theme_chart_box]
+                              widgets:
+                                - canvas:
+                                    id: disk_temp_graph
+                                    align: CENTER
+                                    width: ${INFO_CHART_CANVAS_W}
+                                    height: ${INFO_CHART_CANVAS_H}
+                                    transparent: false
+                                - label:
+                                    id: disk_temp_loading_label
+                                    align: TOP_RIGHT
+                                    x: -8
+                                    y: 8
+                                    styles: [theme_neutral_badge]
+                                    text: "NO DATA"
+
+    - id: Info_5
+      bg_color: ${THEME_INFO_BG}
+      scrollbar_mode: "OFF"
+      scrollable: false
+      on_load:
+        then:
+          - lambda: |-
+              id(ui_last_page_idx) = ${PAGE_DISK_USAGE};
+              if (id(disk_usage_graph) != nullptr) {
+                lv_canvas_fill_bg(id(disk_usage_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+              }
+              id(disk_usage_redraw_pending) = true;
+          - script.execute:
+              id: sync_info_header_dots
+              current_page: ${PAGE_DISK_USAGE}
+          - script.execute: redraw_disk_usage_graph
+      on_swipe_up:
+        then:
+          - lvgl.page.show: HOME
+      on_swipe_left:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_DISK_USAGE}
+              direction: 1
+      on_swipe_right:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_DISK_USAGE}
+              direction: -1
+      widgets:
+        - obj:
+            x: 0
+            y: 0
+            width: ${UI_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  id: disk_usage_header
+                  x: 0
+                  y: 0
+                  width: 100%
+                  height: 60
+                  styles: [theme_header_shell]
+                  clickable: true
+                  on_long_press:
+                    - lvgl.page.show: HOME
+                  widgets:
+                    - label:
+                        id: disk_usage_header_title
+                        align: CENTER
+                        x: 0
+                        y: 0
+                        width: 244
+                        text_align: CENTER
+                        styles: [theme_header_title]
+                        text: "DISK USAGE"
+                    - obj:
+                        id: info_disk_usage_dots
+                        align: TOP_LEFT
+                        x: 334
+                        y: 25
+                        width: 106
+                        height: 10
+                        hidden: true
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        scrollbar_mode: "OFF"
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - obj:
+                              x: 0
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 12
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 24
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 36
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 48
+                              y: 1
+                              width: 8
+                              height: 8
+                              radius: 4
+                              styles: [theme_dot_active]
+                          - obj:
+                              x: 60
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 72
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 84
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 96
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+              - obj:
+                  align: CENTER
+                  x: 0
+                  y: 0
+                  width: ${INFO_FRAME_W}
+                  height: ${UI_H}
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: disk_usage_hint_label
+                        align: TOP_MID
+                        y: 66
+                        styles: [theme_hint_label]
+                        text: "Swipe left/right"
+                    - obj:
+                        id: disk_usage_card
+                        align: TOP_MID
+                        y: ${INFO_CARD_Y_COMPACT}
+                        width: ${INFO_CARD_W}
+                        height: ${INFO_CARD_H_COMPACT}
+                        scrollable: false
+                        styles: [theme_info_card]
+                        widgets:
+                          - obj:
+                              id: disk_usage_stats
+                              x: 0
+                              y: 12
+                              width: 100%
+                              height: 72
+                              bg_opa: TRANSP
+                              border_width: 0
+                              pad_all: 0
+                              widgets:
+                                - obj:
+                                    id: disk_usage_dot
+                                    x: 25
+                                    y: 10
+                                    width: 10
+                                    height: 10
+                                    bg_color: 0x38BDF8
+                                    bg_opa: COVER
+                                    border_width: 0
+                                - label:
+                                    id: disk_usage_title
+                                    x: 42
+                                    y: 6
+                                    styles: [theme_metric_label]
+                                    text: "DISK USAGE"
+                                - label:
+                                    id: disk_usage_value
+                                    x: 42
+                                    y: 26
+                                    width: 62
+                                    styles: [theme_metric_value_primary]
+                                    long_mode: CLIP
+                                    text: "--"
+                                - label:
+                                    id: disk_usage_unit
+                                    x: 108
+                                    y: 40
+                                    styles: [theme_metric_label]
+                                    text: "%"
+
+                          - obj:
+                              id: disk_usage_chart_box
+                              x: 20
+                              y: 88
+                              width: ${INFO_CHART_BOX_W}
+                              height: ${INFO_CHART_BOX_H}
+                              styles: [theme_chart_box]
+                              widgets:
+                                - canvas:
+                                    id: disk_usage_graph
+                                    align: CENTER
+                                    width: ${INFO_CHART_CANVAS_W}
+                                    height: ${INFO_CHART_CANVAS_H}
+                                    transparent: false
+                                - label:
+                                    id: disk_usage_loading_label
+                                    align: TOP_RIGHT
+                                    x: -8
+                                    y: 8
+                                    styles: [theme_neutral_badge]
+                                    text: "NO DATA"
+
+    - id: Info_7
+      bg_color: ${THEME_INFO_BG}
+      scrollbar_mode: "OFF"
+      scrollable: false
+      on_load:
+        then:
+          - lambda: |-
+              id(ui_last_page_idx) = ${PAGE_UPTIME};
+              id(uptime_redraw_pending) = true;
+          - script.execute:
+              id: sync_info_header_dots
+              current_page: ${PAGE_UPTIME}
+      on_swipe_up:
+        then:
+          - lvgl.page.show: HOME
+      on_swipe_left:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_UPTIME}
+              direction: 1
+      on_swipe_right:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_UPTIME}
+              direction: -1
+      widgets:
+        - obj:
+            x: 0
+            y: 0
+            width: ${UI_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  id: uptime_header
+                  x: 0
+                  y: 0
+                  width: 100%
+                  height: 60
+                  styles: [theme_header_shell]
+                  clickable: true
+                  on_long_press:
+                    - lvgl.page.show: HOME
+                  widgets:
+                    - label:
+                        align: CENTER
+                        x: 0
+                        y: 0
+                        width: 244
+                        text_align: CENTER
+                        styles: [theme_header_title]
+                        text: "UPTIME"
+                    - obj:
+                        id: info_uptime_dots
+                        align: TOP_LEFT
+                        x: 334
+                        y: 25
+                        width: 106
+                        height: 10
+                        hidden: true
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        scrollbar_mode: "OFF"
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - obj:
+                              x: 0
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 12
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 24
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 36
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 48
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 60
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 72
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 84
+                              y: 1
+                              width: 8
+                              height: 8
+                              radius: 4
+                              styles: [theme_dot_active]
+                          - obj:
+                              x: 96
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+              - obj:
+                  align: CENTER
+                  x: 0
+                  y: 0
+                  width: ${INFO_FRAME_W}
+                  height: ${UI_H}
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: uptime_hint_label
+                        align: TOP_MID
+                        y: 66
+                        styles: [theme_hint_label]
+                        text: "Swipe left/right"
+                    - obj:
+                        id: uptime_card
+                        align: TOP_MID
+                        y: ${INFO_CARD_Y_COMPACT}
+                        width: ${INFO_CARD_W}
+                        height: ${INFO_CARD_H_COMPACT}
+                        scrollable: false
+                        styles: [theme_info_card]
+                        widgets:
+                          - label:
+                              id: uptime_value
+                              align: CENTER
+                              text_align: CENTER
+                              text_color: 0xF3E8FF
+                              text_font: arimo_34
+                              bg_opa: TRANSP
+                              text: "--"
+                          - label:
+                              id: uptime_status_badge
+                              align: TOP_RIGHT
+                              x: -8
+                              y: 8
+                              styles: [theme_neutral_badge]
+                              text: "NO DATA"
+
+    - id: Info_8
+      bg_color: ${THEME_INFO_BG}
+      scrollbar_mode: "OFF"
+      scrollable: false
+      on_load:
+        then:
+          - lambda: |-
+              id(ui_last_page_idx) = ${PAGE_HOST_NAME};
+          - script.execute:
+              id: sync_info_header_dots
+              current_page: ${PAGE_HOST_NAME}
+          - script.execute: sync_host_name_page
+      on_swipe_up:
+        then:
+          - lvgl.page.show: HOME
+      on_swipe_left:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_HOST_NAME}
+              direction: 1
+      on_swipe_right:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_HOST_NAME}
+              direction: -1
+      widgets:
+        - obj:
+            x: 0
+            y: 0
+            width: ${UI_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  id: host_name_header
+                  x: 0
+                  y: 0
+                  width: 100%
+                  height: 60
+                  styles: [theme_header_shell]
+                  clickable: true
+                  on_long_press:
+                    - lvgl.page.show: HOME
+                  widgets:
+                    - label:
+                        align: CENTER
+                        x: 0
+                        y: 0
+                        width: 244
+                        text_align: CENTER
+                        styles: [theme_header_title]
+                        text: "HOST"
+                    - obj:
+                        id: info_host_name_dots
+                        align: TOP_LEFT
+                        x: 334
+                        y: 25
+                        width: 106
+                        height: 10
+                        hidden: true
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        scrollbar_mode: "OFF"
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - obj: { x: 0,  y: 2, width: 6, height: 6, radius: 3, bg_color: 0x7FC4FF, bg_opa: "40%", border_width: 0 }
+                          - obj: { x: 12, y: 2, width: 6, height: 6, radius: 3, bg_color: 0x7FC4FF, bg_opa: "40%", border_width: 0 }
+                          - obj: { x: 24, y: 2, width: 6, height: 6, radius: 3, bg_color: 0x7FC4FF, bg_opa: "40%", border_width: 0 }
+                          - obj: { x: 36, y: 2, width: 6, height: 6, radius: 3, bg_color: 0x7FC4FF, bg_opa: "40%", border_width: 0 }
+                          - obj: { x: 48, y: 2, width: 6, height: 6, radius: 3, bg_color: 0x7FC4FF, bg_opa: "40%", border_width: 0 }
+                          - obj: { x: 60, y: 2, width: 6, height: 6, radius: 3, bg_color: 0x7FC4FF, bg_opa: "40%", border_width: 0 }
+                          - obj: { x: 72, y: 2, width: 6, height: 6, radius: 3, bg_color: 0x7FC4FF, bg_opa: "40%", border_width: 0 }
+                          - obj: { x: 84, y: 2, width: 6, height: 6, radius: 3, bg_color: 0x7FC4FF, bg_opa: "40%", border_width: 0 }
+                          - obj: { x: 96, y: 1, width: 8, height: 8, radius: 4, bg_color: 0xBFE9FF, bg_opa: COVER, border_width: 1, border_color: 0xE0F2FE, border_opa: "60%" }
+              - obj:
+                  align: CENTER
+                  x: 0
+                  y: 0
+                  width: ${INFO_FRAME_W}
+                  height: ${UI_H}
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: host_name_hint_label
+                        align: TOP_MID
+                        y: 66
+                        styles: [theme_hint_label]
+                        text: "Swipe left/right"
+                    - obj:
+                        id: host_name_card
+                        align: TOP_MID
+                        y: ${INFO_CARD_Y_COMPACT}
+                        width: ${INFO_CARD_W}
+                        height: ${INFO_CARD_H_COMPACT}
+                        scrollable: false
+                        styles: [theme_info_card]
+                        widgets:
+                          - obj:
+                              id: host_system_box
+                              x: 20
+                              y: 32
+                              width: ${INFO_CHART_BOX_W}
+                              height: 142
+                              styles: [theme_chart_box]
+                              widgets:
+                                - label:
+                                    x: 14
+                                    y: 18
+                                    width: 100
+                                    styles: [theme_metric_label]
+                                    text: "HOST NAME"
+                                - label:
+                                    id: host_name_value
+                                    x: 120
+                                    y: 12
+                                    width: 212
+                                    text_align: RIGHT
+                                    text_color: 0xE0F2FE
+                                    text_font: arimo_25
+                                    bg_opa: TRANSP
+                                    long_mode: DOT
+                                    text: "--"
+                                - obj:
+                                    x: 14
+                                    y: 68
+                                    width: 318
+                                    height: 1
+                                    bg_color: 0x1E293B
+                                    bg_opa: COVER
+                                    border_width: 0
+
+                                - label:
+                                    x: 14
+                                    y: 92
+                                    width: 100
+                                    styles: [theme_metric_label]
+                                    text: "HOST IP"
+                                - label:
+                                    id: host_ip_value
+                                    x: 120
+                                    y: 86
+                                    width: 212
+                                    text_align: RIGHT
+                                    text_color: 0xE0F2FE
+                                    text_font: arimo_25
+                                    bg_opa: TRANSP
+                                    long_mode: CLIP
+                                    text: "--"
+
+    - id: Info_1
+      bg_color: ${THEME_INFO_BG}
+      scrollbar_mode: "OFF"
+
+      scrollable: false
+      on_load:
+        then:
+          - lambda: |-
+              id(ui_last_page_idx) = ${PAGE_NETWORK};
+          - script.execute:
+              id: sync_info_header_dots
+              current_page: ${PAGE_NETWORK}
+          - script.execute: ensure_net_hist_init
+          - lambda: |-
+              if (id(info_net_graph) != nullptr) {
+                lv_canvas_fill_bg(id(info_net_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+              }
+              id(net_redraw_pending) = true;
+
+      on_swipe_up:
+        then:
+          - lvgl.page.show: HOME
+      on_swipe_left:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_NETWORK}
+              direction: 1
+      on_swipe_right:
+        then:
+          - script.execute:
+              id: navigate_info_page
+              current_page: ${PAGE_NETWORK}
+              direction: -1
+
+      widgets:
+        - obj:
+            x: 0
+            y: 0
+            width: ${UI_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  id: info_net_header
+                  x: 0
+                  y: 0
+                  width: 100%
+                  height: 60
+                  styles: [theme_header_shell]
+                  clickable: true
+                  on_long_press:
+                    - lvgl.page.show: HOME
+                  widgets:
+                    - label:
+                        align: CENTER
+                        x: 0
+                        y: 0
+                        width: 244
+                        text_align: CENTER
+                        styles: [theme_header_title]
+                        text: "NETWORK"
+                    - obj:
+                        id: info_network_dots
+                        align: TOP_LEFT
+                        x: 334
+                        y: 25
+                        width: 106
+                        height: 10
+                        hidden: true
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        scrollbar_mode: "OFF"
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - obj:
+                              x: 0
+                              y: 1
+                              width: 8
+                              height: 8
+                              radius: 4
+                              styles: [theme_dot_active]
+                          - obj:
+                              x: 12
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 24
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 36
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 48
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 60
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 72
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 84
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              x: 96
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+              - obj:
+                  align: CENTER
+                  x: 0
+                  y: 0
+                  width: ${INFO_FRAME_W}
+                  height: ${UI_H}
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: info_net_hint_label
+                        align: TOP_MID
+                        y: 66
+                        styles: [theme_hint_label]
+                        text: "Swipe left/right"
+                    - obj:
+                        id: info_net_card
+                        align: TOP_MID
+                        y: ${INFO_CARD_Y_COMPACT}
+                        width: ${INFO_CARD_W}
+                        height: ${INFO_CARD_H_COMPACT}
+                        scrollable: false
+                        styles: [theme_info_card]
+                        widgets:
+                          - obj:
+                              id: info_net_stats
+                              x: 0
+                              y: 12
+                              width: 100%
+                              height: 72
+                              bg_opa: TRANSP
+                              border_width: 0
+                              pad_all: 0
+                              widgets:
+                                - obj:
+                                    id: info_net_rx_dot
+                                    x: 25
+                                    y: 10
+                                    width: 10
+                                    height: 10
+                                    bg_color: 0x38BDF8
+                                    bg_opa: COVER
+                                    border_width: 0
+                                - label:
+                                    id: info_net_rx_title
+                                    x: 42
+                                    y: 6
+                                    styles: [theme_metric_label]
+                                    text: "RX"
+                                - label:
+                                    id: info_net_rx_value
+                                    x: 42
+                                    y: 26
+                                    width: 68
+                                    styles: [theme_metric_value_primary]
+                                    long_mode: CLIP
+                                    text: "--"
+                                - label:
+                                    id: info_net_rx_unit
+                                    x: 114
+                                    y: 40
+                                    styles: [theme_metric_unit_small]
+                                    text: "MB/s"
+
+                                - obj:
+                                    id: info_net_tx_dot
+                                    x: 208
+                                    y: 10
+                                    width: 10
+                                    height: 10
+                                    bg_color: 0xA855F7
+                                    bg_opa: COVER
+                                    border_width: 0
+                                - label:
+                                    id: info_net_tx_title
+                                    x: 226
+                                    y: 6
+                                    styles: [theme_metric_label]
+                                    text: "TX"
+                                - label:
+                                    id: info_net_tx_value
+                                    x: 218
+                                    y: 26
+                                    width: 68
+                                    styles: [theme_metric_value_alt]
+                                    long_mode: CLIP
+                                    text: "--"
+                                - label:
+                                    id: info_net_tx_unit
+                                    x: 290
+                                    y: 40
+                                    styles: [theme_metric_unit_small]
+                                    text: "MB/s"
+
+                          - obj:
+                              id: info_net_chart_box
+                              x: 20
+                              y: 88
+                              width: ${INFO_CHART_BOX_W}
+                              height: ${INFO_CHART_BOX_H}
+                              styles: [theme_chart_box]
+                              widgets:
+                                - canvas:
+                                    id: info_net_graph
+                                    align: CENTER
+                                    width: ${INFO_CHART_CANVAS_W}
+                                    height: ${INFO_CHART_CANVAS_H}
+                                    transparent: false
+                                - label:
+                                    id: info_net_loading_label
+                                    align: TOP_RIGHT
+                                    x: -8
+                                    y: 8
+                                    styles: [theme_neutral_badge]
+                                    text: "NO DATA"
+                                - label:
+                                    id: info_net_scale_label
+                                    align: TOP_LEFT
+                                    x: 8
+                                    y: 8
+                                    styles: [theme_scale_badge]
+                                    text: "1 MB/s"
+    - id: WORKLOAD_VMS
+      bg_color: ${THEME_INFO_BG}
+      scrollbar_mode: "OFF"
+      scrollable: false
+      on_load:
+        then:
+          - lambda: |-
+              id(ui_last_page_idx) = ${PAGE_WORKLOAD_VMS};
+              id(hb1_current_view) = "VMS";
+              id(hb1_view_dirty) = true;
+              // Force a redraw on page entry even if the VM payload has not changed.
+              id(vms_prev_payload).clear();
+              id(vms_dirty) = true;
+              id(vms_scroll_reset_pending) = true;
+              if (id(vms_rows_cont) != nullptr) {
+                lv_obj_scroll_to_y(id(vms_rows_cont), 0, LV_ANIM_OFF);
+              }
+          - script.execute: sync_workload_platform_labels
+          - script.execute: sync_vms_ui
+          - script.execute:
+              id: sync_workload_header_dots
+              current_page: ${PAGE_WORKLOAD_VMS}
+      on_swipe_up:
+        then:
+          - lvgl.page.show: HOME
+      on_swipe_left:
+        then:
+          - script.execute:
+              id: show_next_workload_page
+              current_page: ${PAGE_WORKLOAD_VMS}
+      on_swipe_right:
+        then:
+          - script.execute:
+              id: show_prev_workload_page
+              current_page: ${PAGE_WORKLOAD_VMS}
+      widgets:
+        - obj:
+            x: 0
+            y: 0
+            width: ${UI_W}
+            height: ${UI_H}
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollbar_mode: "OFF"
+            scrollable: false
+            clickable: false
+            widgets:
+              - obj:
+                  id: vms_header
+                  x: 0
+                  y: 0
+                  width: 100%
+                  height: 60
+                  styles: [theme_header_shell]
+                  clickable: true
+                  on_long_press:
+                    - lvgl.page.show: HOME
+                  widgets:
+                    - label:
+                        id: workload_vms_header_title
+                        align: CENTER
+                        x: 0
+                        y: 0
+                        width: 244
+                        text_align: CENTER
+                        styles: [theme_header_title]
+                        text: "Virtual Machines"
+                    - obj:
+                        id: workloads_page2_dots
+                        align: RIGHT_MID
+                        x: -16
+                        width: 50
+                        height: 10
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        scrollbar_mode: "OFF"
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - obj:
+                              id: vms_deck_dot_0
+                              x: 0
+                              y: 1
+                              width: 8
+                              height: 8
+                              radius: 4
+                              styles: [theme_dot_active]
+                          - obj:
+                              id: vms_deck_dot_1
+                              x: 13
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              id: vms_deck_dot_2
+                              x: 26
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+                          - obj:
+                              id: vms_deck_dot_3
+                              x: 39
+                              y: 2
+                              width: 6
+                              height: 6
+                              radius: 3
+                              styles: [theme_dot_inactive]
+              - obj:
+                  align: CENTER
+                  x: 0
+                  y: 0
+                  width: ${INFO_FRAME_W}
+                  height: ${UI_H}
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: vms_hint_label
+                        align: TOP_MID
+                        y: 66
+                        styles: [theme_hint_label]
+                        text: "Long press an item for actions"
+                    - obj:
+                        id: vms_rows_cont
+                        align: TOP_MID
+                        x: 0
+                        y: 88
+                        width: 375
+                        height: 190
+                        bg_opa: TRANSP
+                        radius: 0
+                        border_width: 0
+                        pad_top: 8
+                        pad_bottom: 8
+                        pad_left: 0
+                        pad_right: 0
+                        scrollable: false
+                        scrollbar_mode: "OFF"
+                        widgets:
+                          - obj:
+                              id: vms_row_0_card
+                              x: 8
+                              y: 4
+                              width: 359
+                              height: 52
+                              scrollable: false
+                              styles: [theme_service_row_card]
+                              clickable: true
+                              on_long_press:
+                                - script.execute:
+                                    id: open_vms_modal
+                                    row: 0
+                              widgets:
+                                - label:
+                                    id: vms_row_0_icon
+                                    align: LEFT_MID
+                                    x: 16
+                                    y: 0
+                                    text_color: 0x67E8F9
+                                    text_font: mdi_24_vms
+                                    bg_opa: TRANSP
+                                    text: "󰍺"
+                                    clickable: false
+                                - label:
+                                    id: vms_row_0_name
+                                    align: LEFT_MID
+                                    x: 48
+                                    y: 0
+                                    width: 194
+                                    long_mode: DOT
+                                    text_color: 0xE6F0FF
+                                    text_font: arimo_16
+                                    bg_opa: TRANSP
+                                    text: "--"
+                                    clickable: false
+                                - label:
+                                    id: vms_row_0_state
+                                    align: RIGHT_MID
+                                    x: -16
+                                    width: 92
+                                    text_align: CENTER
+                                    styles: [theme_service_state_chip]
+                                    text: "--"
+                                    clickable: false
+                          - obj:
+                              id: vms_row_1_card
+                              x: 8
+                              y: 66
+                              width: 359
+                              height: 52
+                              scrollable: false
+                              styles: [theme_service_row_card]
+                              clickable: true
+                              on_long_press:
+                                - script.execute:
+                                    id: open_vms_modal
+                                    row: 1
+                              widgets:
+                                - label:
+                                    id: vms_row_1_icon
+                                    align: LEFT_MID
+                                    x: 16
+                                    y: 0
+                                    text_color: 0x67E8F9
+                                    text_font: mdi_24_vms
+                                    bg_opa: TRANSP
+                                    text: "󰍺"
+                                    clickable: false
+                                - label:
+                                    id: vms_row_1_name
+                                    align: LEFT_MID
+                                    x: 48
+                                    y: 0
+                                    width: 194
+                                    long_mode: DOT
+                                    text_color: 0xE6F0FF
+                                    text_font: arimo_16
+                                    bg_opa: TRANSP
+                                    text: "--"
+                                    clickable: false
+                                - label:
+                                    id: vms_row_1_state
+                                    align: RIGHT_MID
+                                    x: -16
+                                    width: 92
+                                    text_align: CENTER
+                                    styles: [theme_service_state_chip]
+                                    text: "--"
+                                    clickable: false
+                          - obj:
+                              id: vms_row_2_card
+                              x: 8
+                              y: 128
+                              width: 359
+                              height: 52
+                              scrollable: false
+                              styles: [theme_service_row_card]
+                              clickable: true
+                              on_long_press:
+                                - script.execute:
+                                    id: open_vms_modal
+                                    row: 2
+                              widgets:
+                                - label:
+                                    id: vms_row_2_icon
+                                    align: LEFT_MID
+                                    x: 16
+                                    y: 0
+                                    text_color: 0x67E8F9
+                                    text_font: mdi_24_vms
+                                    bg_opa: TRANSP
+                                    text: "󰍺"
+                                    clickable: false
+                                - label:
+                                    id: vms_row_2_name
+                                    align: LEFT_MID
+                                    x: 48
+                                    y: 0
+                                    width: 194
+                                    long_mode: DOT
+                                    text_color: 0xE6F0FF
+                                    text_font: arimo_16
+                                    bg_opa: TRANSP
+                                    text: "--"
+                                    clickable: false
+                                - label:
+                                    id: vms_row_2_state
+                                    align: RIGHT_MID
+                                    x: -16
+                                    width: 92
+                                    text_align: CENTER
+                                    styles: [theme_service_state_chip]
+                                    text: "--"
+                                    clickable: false
+                    - label:
+                        id: vms_loading_label
+                        align: TOP_RIGHT
+                        x: -18
+                        y: 68
+                        text_color: 0xaaaaaa
+                        text_font: arimo
+                        bg_opa: TRANSP
+                        text: "Loading..."
+                    - label:
+                        id: vms_empty_icon
+                        hidden: true
+                        align: CENTER
+                        y: -2
+                        text_color: 0x67E8F9
+                        text_font: mdi_60
+                        bg_opa: TRANSP
+                        text: "󰍺"
+                    - label:
+                        id: vms_empty_title
+                        hidden: true
+                        align: CENTER
+                        y: 44
+                        text_color: 0xE6F0FF
+                        text_font: arimo
+                        bg_opa: TRANSP
+                        text: "No VM data"
+                    - label:
+                        id: vms_empty_subtitle
+                        hidden: true
+                        align: CENTER
+                        y: 72
+                        width: 300
+                        text_align: CENTER
+                        text_color: 0x93C5FD
+                        text_font: arimo_14
+                        bg_opa: TRANSP
+                        text: "Waiting for host metrics"
+
+    - id: Screen_Saver
+      skip: true
+      bg_color: 0x000000
+      scrollbar_mode: "OFF"
+      scrollable: false
+      on_press:
+        then:
+          - lambda: |-
+              id(ss_last_interaction_ms) = millis();
+              id(display_sleeping) = false;
+              id(ss_active) = false;
+              id(ss_need_clear) = true;
+              int br = (int)id(screen_brightness).state;
+              if (br < 0) br = 0;
+              if (br > 255) br = 255;
+              id(my_display).set_brightness((uint8_t)br);
+              id(host_offline_grace_until_ms) = millis() + 8000U;
+          - script.execute: notify_host_display_wake
+          - script.execute: notify_host_wifi_status
+          - script.execute: restore_last_page
+      widgets:
+        - canvas:
+            id: ss_canvas
+            x: 0
+            y: 0
+            width: ${SS_W}
+            height: ${SS_H}
+            align: TOP_LEFT
+            transparent: false

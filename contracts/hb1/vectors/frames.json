@@ -1,0 +1,898 @@
+{
+  "about": "HB1 frame vectors; see contracts/hb1/README.md. build: build_hb1_frame(type, seq, fields) must give line. parse: line must give type and fields; keys in missing must be absent. reject: not an HB1 frame. no_type: starts HB1| but has no T, so the Python parser returns None and the display ignores it. sanitize: the C hb1_sanitize (the Python sender also strips spaces at both ends). v2: version 2 lines (README \"Version 2\"); the sender must produce each line exactly and the receiver must read it to expect.",
+  "rx_line_max": 4096,
+  "build": [
+    {
+      "name": "hello_first",
+      "type": "HELLO",
+      "seq": 1,
+      "fields": [
+        [
+          "SESSION",
+          "7F3A21C0"
+        ],
+        [
+          "HOSTNAME",
+          "host-a"
+        ],
+        [
+          "PWR",
+          "RUNNING"
+        ],
+        [
+          "REQ",
+          "VIEW"
+        ],
+        [
+          "HOSTIP",
+          "192.0.2.10"
+        ]
+      ],
+      "line": "HB1|T=HELLO|SEQ=1|SESSION=7F3A21C0|HOSTNAME=host-a|PWR=RUNNING|REQ=VIEW|HOSTIP=192.0.2.10"
+    },
+    {
+      "name": "hello_steady",
+      "type": "HELLO",
+      "seq": 4,
+      "fields": [
+        [
+          "SESSION",
+          "7F3A21C0"
+        ],
+        [
+          "HOSTNAME",
+          "host-a"
+        ],
+        [
+          "PWR",
+          "RUNNING"
+        ]
+      ],
+      "line": "HB1|T=HELLO|SEQ=4|SESSION=7F3A21C0|HOSTNAME=host-a|PWR=RUNNING"
+    },
+    {
+      "name": "hello_power_ack",
+      "type": "HELLO",
+      "seq": 9,
+      "fields": [
+        [
+          "SESSION",
+          "7F3A21C0"
+        ],
+        [
+          "HOSTNAME",
+          "host-a"
+        ],
+        [
+          "PWR",
+          "SHUTTING_DOWN"
+        ]
+      ],
+      "line": "HB1|T=HELLO|SEQ=9|SESSION=7F3A21C0|HOSTNAME=host-a|PWR=SHUTTING_DOWN"
+    },
+    {
+      "name": "sys_generic",
+      "type": "SYS",
+      "seq": 2,
+      "fields": [
+        [
+          "MODE",
+          "GENERIC"
+        ],
+        [
+          "CPU",
+          "12.3"
+        ],
+        [
+          "MEM",
+          "67.8"
+        ],
+        [
+          "TEMP",
+          "45.6"
+        ],
+        [
+          "TEMPAV",
+          "1"
+        ],
+        [
+          "UP",
+          "1234"
+        ],
+        [
+          "RX",
+          "10"
+        ],
+        [
+          "TX",
+          "20"
+        ],
+        [
+          "IFACE",
+          "eth0"
+        ],
+        [
+          "WOLMAC",
+          "02:00:00:00:00:01"
+        ],
+        [
+          "DISK",
+          "51.2"
+        ],
+        [
+          "DISKTAV",
+          "1"
+        ],
+        [
+          "DISKPCT",
+          "73.4"
+        ]
+      ],
+      "line": "HB1|T=SYS|SEQ=2|MODE=GENERIC|CPU=12.3|MEM=67.8|TEMP=45.6|TEMPAV=1|UP=1234|RX=10|TX=20|IFACE=eth0|WOLMAC=02:00:00:00:00:01|DISK=51.2|DISKTAV=1|DISKPCT=73.4"
+    },
+    {
+      "name": "sys_no_temps_no_mac",
+      "type": "SYS",
+      "seq": 5,
+      "fields": [
+        [
+          "MODE",
+          "UNRAID"
+        ],
+        [
+          "CPU",
+          "3.0"
+        ],
+        [
+          "MEM",
+          "41.5"
+        ],
+        [
+          "TEMP",
+          "0.0"
+        ],
+        [
+          "TEMPAV",
+          "0"
+        ],
+        [
+          "UP",
+          "86400"
+        ],
+        [
+          "RX",
+          "0"
+        ],
+        [
+          "TX",
+          "0"
+        ],
+        [
+          "IFACE",
+          ""
+        ],
+        [
+          "WOLMAC",
+          ""
+        ],
+        [
+          "DISK",
+          "0.0"
+        ],
+        [
+          "DISKTAV",
+          "0"
+        ],
+        [
+          "DISKPCT",
+          "12.0"
+        ]
+      ],
+      "line": "HB1|T=SYS|SEQ=5|MODE=UNRAID|CPU=3.0|MEM=41.5|TEMP=0.0|TEMPAV=0|UP=86400|RX=0|TX=0|IFACE=|WOLMAC=|DISK=0.0|DISKTAV=0|DISKPCT=12.0"
+    },
+    {
+      "name": "work_sanitized",
+      "type": "WORK",
+      "seq": 3,
+      "fields": [
+        [
+          "DOCKEN",
+          "1"
+        ],
+        [
+          "DOCKTXT",
+          "alpha|up;bravo|down"
+        ],
+        [
+          "VMSEN",
+          "1"
+        ],
+        [
+          "VMSTXT",
+          "vm-a|running|2|2048|Running"
+        ]
+      ],
+      "line": "HB1|T=WORK|SEQ=3|DOCKEN=1|DOCKTXT=alpha/up;bravo/down|VMSEN=1|VMSTXT=vm-a/running/2/2048/Running"
+    },
+    {
+      "name": "work_disabled",
+      "type": "WORK",
+      "seq": 6,
+      "fields": [
+        [
+          "DOCKEN",
+          "0"
+        ],
+        [
+          "DOCKTXT",
+          ""
+        ],
+        [
+          "VMSEN",
+          "0"
+        ],
+        [
+          "VMSTXT",
+          "-"
+        ]
+      ],
+      "line": "HB1|T=WORK|SEQ=6|DOCKEN=0|DOCKTXT=|VMSEN=0|VMSTXT=-"
+    },
+    {
+      "name": "sys_macos",
+      "type": "SYS",
+      "seq": 8,
+      "fields": [
+        [
+          "MODE",
+          "MACOS"
+        ],
+        [
+          "CPU",
+          "8.5"
+        ],
+        [
+          "MEM",
+          "62.0"
+        ],
+        [
+          "TEMP",
+          "48.0"
+        ],
+        [
+          "TEMPAV",
+          "1"
+        ],
+        [
+          "UP",
+          "3600"
+        ],
+        [
+          "RX",
+          "5"
+        ],
+        [
+          "TX",
+          "6"
+        ],
+        [
+          "IFACE",
+          "en0"
+        ],
+        [
+          "WOLMAC",
+          ""
+        ],
+        [
+          "DISK",
+          "0.0"
+        ],
+        [
+          "DISKTAV",
+          "0"
+        ],
+        [
+          "DISKPCT",
+          "90.0"
+        ]
+      ],
+      "line": "HB1|T=SYS|SEQ=8|MODE=MACOS|CPU=8.5|MEM=62.0|TEMP=48.0|TEMPAV=1|UP=3600|RX=5|TX=6|IFACE=en0|WOLMAC=|DISK=0.0|DISKTAV=0|DISKPCT=90.0"
+    },
+    {
+      "name": "sys_linux",
+      "type": "SYS",
+      "seq": 9,
+      "fields": [
+        [
+          "MODE",
+          "LINUX"
+        ],
+        [
+          "CPU",
+          "1.0"
+        ],
+        [
+          "MEM",
+          "20.0"
+        ],
+        [
+          "TEMP",
+          "40.0"
+        ],
+        [
+          "TEMPAV",
+          "1"
+        ],
+        [
+          "UP",
+          "60"
+        ],
+        [
+          "RX",
+          "1"
+        ],
+        [
+          "TX",
+          "2"
+        ],
+        [
+          "IFACE",
+          "eth0"
+        ],
+        [
+          "WOLMAC",
+          ""
+        ],
+        [
+          "DISK",
+          "35.0"
+        ],
+        [
+          "DISKTAV",
+          "1"
+        ],
+        [
+          "DISKPCT",
+          "10.0"
+        ]
+      ],
+      "line": "HB1|T=SYS|SEQ=9|MODE=LINUX|CPU=1.0|MEM=20.0|TEMP=40.0|TEMPAV=1|UP=60|RX=1|TX=2|IFACE=eth0|WOLMAC=|DISK=35.0|DISKTAV=1|DISKPCT=10.0"
+    },
+    {
+      "name": "text_with_newline",
+      "type": "HELLO",
+      "seq": 7,
+      "fields": [
+        [
+          "SESSION",
+          "S"
+        ],
+        [
+          "HOSTNAME",
+          "web|api\nv2"
+        ],
+        [
+          "PWR",
+          "RUNNING"
+        ]
+      ],
+      "line": "HB1|T=HELLO|SEQ=7|SESSION=S|HOSTNAME=web/api v2|PWR=RUNNING"
+    }
+  ],
+  "parse": [
+    {
+      "name": "hello_first",
+      "line": "HB1|T=HELLO|SEQ=1|SESSION=7F3A21C0|HOSTNAME=host-a|PWR=RUNNING|REQ=VIEW|HOSTIP=192.0.2.10",
+      "type": "HELLO",
+      "fields": {
+        "SEQ": "1",
+        "SESSION": "7F3A21C0",
+        "HOSTNAME": "host-a",
+        "PWR": "RUNNING",
+        "REQ": "VIEW",
+        "HOSTIP": "192.0.2.10"
+      },
+      "missing": []
+    },
+    {
+      "name": "hello_steady",
+      "line": "HB1|T=HELLO|SEQ=4|SESSION=7F3A21C0|HOSTNAME=host-a|PWR=RUNNING",
+      "type": "HELLO",
+      "fields": {
+        "SEQ": "4",
+        "SESSION": "7F3A21C0",
+        "HOSTNAME": "host-a",
+        "PWR": "RUNNING"
+      },
+      "missing": []
+    },
+    {
+      "name": "hello_power_ack",
+      "line": "HB1|T=HELLO|SEQ=9|SESSION=7F3A21C0|HOSTNAME=host-a|PWR=SHUTTING_DOWN",
+      "type": "HELLO",
+      "fields": {
+        "SEQ": "9",
+        "SESSION": "7F3A21C0",
+        "HOSTNAME": "host-a",
+        "PWR": "SHUTTING_DOWN"
+      },
+      "missing": []
+    },
+    {
+      "name": "sys_generic",
+      "line": "HB1|T=SYS|SEQ=2|MODE=GENERIC|CPU=12.3|MEM=67.8|TEMP=45.6|TEMPAV=1|UP=1234|RX=10|TX=20|IFACE=eth0|WOLMAC=02:00:00:00:00:01|DISK=51.2|DISKTAV=1|DISKPCT=73.4",
+      "type": "SYS",
+      "fields": {
+        "SEQ": "2",
+        "MODE": "GENERIC",
+        "CPU": "12.3",
+        "MEM": "67.8",
+        "TEMP": "45.6",
+        "TEMPAV": "1",
+        "UP": "1234",
+        "RX": "10",
+        "TX": "20",
+        "IFACE": "eth0",
+        "WOLMAC": "02:00:00:00:00:01",
+        "DISK": "51.2",
+        "DISKTAV": "1",
+        "DISKPCT": "73.4"
+      },
+      "missing": []
+    },
+    {
+      "name": "sys_no_temps_no_mac",
+      "line": "HB1|T=SYS|SEQ=5|MODE=UNRAID|CPU=3.0|MEM=41.5|TEMP=0.0|TEMPAV=0|UP=86400|RX=0|TX=0|IFACE=|WOLMAC=|DISK=0.0|DISKTAV=0|DISKPCT=12.0",
+      "type": "SYS",
+      "fields": {
+        "SEQ": "5",
+        "MODE": "UNRAID",
+        "CPU": "3.0",
+        "MEM": "41.5",
+        "TEMP": "0.0",
+        "TEMPAV": "0",
+        "UP": "86400",
+        "RX": "0",
+        "TX": "0",
+        "IFACE": "",
+        "WOLMAC": "",
+        "DISK": "0.0",
+        "DISKTAV": "0",
+        "DISKPCT": "12.0"
+      },
+      "missing": []
+    },
+    {
+      "name": "work_sanitized",
+      "line": "HB1|T=WORK|SEQ=3|DOCKEN=1|DOCKTXT=alpha/up;bravo/down|VMSEN=1|VMSTXT=vm-a/running/2/2048/Running",
+      "type": "WORK",
+      "fields": {
+        "SEQ": "3",
+        "DOCKEN": "1",
+        "DOCKTXT": "alpha/up;bravo/down",
+        "VMSEN": "1",
+        "VMSTXT": "vm-a/running/2/2048/Running"
+      },
+      "missing": []
+    },
+    {
+      "name": "work_disabled",
+      "line": "HB1|T=WORK|SEQ=6|DOCKEN=0|DOCKTXT=|VMSEN=0|VMSTXT=-",
+      "type": "WORK",
+      "fields": {
+        "SEQ": "6",
+        "DOCKEN": "0",
+        "DOCKTXT": "",
+        "VMSEN": "0",
+        "VMSTXT": "-"
+      },
+      "missing": []
+    },
+    {
+      "name": "sys_macos",
+      "line": "HB1|T=SYS|SEQ=8|MODE=MACOS|CPU=8.5|MEM=62.0|TEMP=48.0|TEMPAV=1|UP=3600|RX=5|TX=6|IFACE=en0|WOLMAC=|DISK=0.0|DISKTAV=0|DISKPCT=90.0",
+      "type": "SYS",
+      "fields": {
+        "SEQ": "8",
+        "MODE": "MACOS",
+        "CPU": "8.5",
+        "MEM": "62.0",
+        "TEMP": "48.0",
+        "TEMPAV": "1",
+        "UP": "3600",
+        "RX": "5",
+        "TX": "6",
+        "IFACE": "en0",
+        "WOLMAC": "",
+        "DISK": "0.0",
+        "DISKTAV": "0",
+        "DISKPCT": "90.0"
+      },
+      "missing": []
+    },
+    {
+      "name": "sys_linux",
+      "line": "HB1|T=SYS|SEQ=9|MODE=LINUX|CPU=1.0|MEM=20.0|TEMP=40.0|TEMPAV=1|UP=60|RX=1|TX=2|IFACE=eth0|WOLMAC=|DISK=35.0|DISKTAV=1|DISKPCT=10.0",
+      "type": "SYS",
+      "fields": {
+        "SEQ": "9",
+        "MODE": "LINUX",
+        "CPU": "1.0",
+        "MEM": "20.0",
+        "TEMP": "40.0",
+        "TEMPAV": "1",
+        "UP": "60",
+        "RX": "1",
+        "TX": "2",
+        "IFACE": "eth0",
+        "WOLMAC": "",
+        "DISK": "35.0",
+        "DISKTAV": "1",
+        "DISKPCT": "10.0"
+      },
+      "missing": []
+    },
+    {
+      "name": "text_with_newline",
+      "line": "HB1|T=HELLO|SEQ=7|SESSION=S|HOSTNAME=web/api v2|PWR=RUNNING",
+      "type": "HELLO",
+      "fields": {
+        "SEQ": "7",
+        "SESSION": "S",
+        "HOSTNAME": "web/api v2",
+        "PWR": "RUNNING"
+      },
+      "missing": []
+    },
+    {
+      "name": "prefix_keys",
+      "line": "HB1|T=SYS|SEQ=1|DISKTAV=1|DISK=41.0|TEMPAV=0|TEMP=",
+      "type": "SYS",
+      "fields": {
+        "SEQ": "1",
+        "DISKTAV": "1",
+        "DISK": "41.0",
+        "TEMPAV": "0",
+        "TEMP": ""
+      },
+      "missing": [
+        "CPU",
+        "DISKT",
+        "TEMPA"
+      ]
+    },
+    {
+      "name": "value_holds_equals",
+      "line": "HB1|T=AICAP|SEQ=9|DESC=YQ==|TAGS=",
+      "type": "AICAP",
+      "fields": {
+        "SEQ": "9",
+        "DESC": "YQ==",
+        "TAGS": ""
+      },
+      "missing": [
+        "CAM"
+      ]
+    },
+    {
+      "name": "view_from_display",
+      "line": "HB1|T=VIEW|PAGE=DOCKER",
+      "type": "VIEW",
+      "fields": {
+        "PAGE": "DOCKER"
+      },
+      "missing": [
+        "SEQ"
+      ]
+    },
+    {
+      "name": "dev_from_display",
+      "line": "HB1|T=DEV|PROTO=2|FW=0.1.0|BUILD=0123456789abcdef|HW=ws-amoled-164|SLOT=ota_0|IMG=valid|RESET=POWERON|BOOT=0A1B2C3D|RXMAX=4096|CAPS=update,settings,wifi",
+      "type": "DEV",
+      "fields": {
+        "PROTO": "2",
+        "FW": "0.1.0",
+        "BUILD": "0123456789abcdef",
+        "HW": "ws-amoled-164",
+        "SLOT": "ota_0",
+        "IMG": "valid",
+        "RESET": "POWERON",
+        "BOOT": "0A1B2C3D",
+        "RXMAX": "4096",
+        "CAPS": "update,settings,wifi"
+      },
+      "missing": []
+    },
+    {
+      "name": "upd_ack",
+      "line": "HB1|T=UPD|OP=ACK|OFF=8640",
+      "type": "UPD",
+      "fields": {
+        "OP": "ACK",
+        "OFF": "8640"
+      },
+      "missing": [
+        "CODE"
+      ]
+    },
+    {
+      "name": "upd_data",
+      "line": "HB1|T=UPD|OP=DATA|OFF=2880|D=6QAAAA+/",
+      "type": "UPD",
+      "fields": {
+        "OP": "DATA",
+        "OFF": "2880",
+        "D": "6QAAAA+/"
+      },
+      "missing": []
+    },
+    {
+      "name": "unknown_type",
+      "line": "HB1|T=FUTURE|SEQ=1|X=1",
+      "type": "FUTURE",
+      "fields": {
+        "SEQ": "1",
+        "X": "1"
+      },
+      "missing": []
+    },
+    {
+      "name": "set_partial",
+      "line": "HB1|T=SET|SEQ=40|BRIGHT=180|SLEEP=900",
+      "type": "SET",
+      "fields": {
+        "SEQ": "40",
+        "BRIGHT": "180",
+        "SLEEP": "900"
+      },
+      "missing": [
+        "SSAVER"
+      ]
+    },
+    {
+      "name": "wifi_credentials",
+      "line": "HB1|T=WIFI|SEQ=41|SSID=QmVuY2ggTmV0|PASS=c2VjcmV0LXBhc3M=",
+      "type": "WIFI",
+      "fields": {
+        "SEQ": "41",
+        "SSID": "QmVuY2ggTmV0",
+        "PASS": "c2VjcmV0LXBhc3M="
+      },
+      "missing": []
+    },
+    {
+      "name": "wifi_forget",
+      "line": "HB1|T=WIFI|SEQ=42|SSID=|PASS=",
+      "type": "WIFI",
+      "fields": {
+        "SEQ": "42",
+        "SSID": "",
+        "PASS": ""
+      },
+      "missing": []
+    },
+    {
+      "name": "wake_display",
+      "line": "HB1|T=WAKE|SEQ=44",
+      "type": "WAKE",
+      "fields": {
+        "SEQ": "44"
+      },
+      "missing": []
+    },
+    {
+      "name": "get_cfg",
+      "line": "HB1|T=GET|SEQ=43|WHAT=CFG",
+      "type": "GET",
+      "fields": {
+        "SEQ": "43",
+        "WHAT": "CFG"
+      },
+      "missing": []
+    },
+    {
+      "name": "cfg_from_display",
+      "line": "HB1|T=CFG|BRIGHT=180|SSAVER=300|SLEEP=900|OFFLINE=15|BOOTSCR=60|PARTICLES=90|WIFI=QmVuY2ggTmV0|WIFIPW=1",
+      "type": "CFG",
+      "fields": {
+        "BRIGHT": "180",
+        "SSAVER": "300",
+        "SLEEP": "900",
+        "OFFLINE": "15",
+        "BOOTSCR": "60",
+        "PARTICLES": "90",
+        "WIFI": "QmVuY2ggTmV0",
+        "WIFIPW": "1"
+      },
+      "missing": [
+        "PASS"
+      ]
+    },
+    {
+      "name": "part_without_equals",
+      "line": "HB1|T=SYS|SEQ=3|junk|CPU=5.0",
+      "type": "SYS",
+      "fields": {
+        "SEQ": "3",
+        "CPU": "5.0"
+      },
+      "missing": [
+        "junk"
+      ]
+    }
+  ],
+  "reject": [
+    {
+      "name": "legacy_command",
+      "line": "CMD=display_wake"
+    },
+    {
+      "name": "legacy_boot",
+      "line": "ESP=BOOT,ID=0A1B2C3D,REASON=POWERON"
+    },
+    {
+      "name": "log_line",
+      "line": "I (1234) link: host link up on USB-Serial-JTAG"
+    },
+    {
+      "name": "lower_case_prefix",
+      "line": "hb1|T=SYS|SEQ=1"
+    },
+    {
+      "name": "wrong_separator",
+      "line": "HB1:T=SYS|SEQ=1"
+    }
+  ],
+  "no_type": [
+    {
+      "name": "frame_without_type",
+      "line": "HB1|SEQ=1|CPU=5.0"
+    }
+  ],
+  "sanitize": [
+    {
+      "name": "pipe_and_newlines",
+      "in": "web|api\r\nv2",
+      "out": "web/api  v2"
+    },
+    {
+      "name": "untouched",
+      "in": "a/b=c;d",
+      "out": "a/b=c;d"
+    }
+  ],
+  "v2": [
+    {
+      "name": "hello_v2",
+      "line": "HB1|T=HELLO|SEQ=1|SESSION=7F3A21C0|HOSTNAME=host-a|PWR=RUNNING|PROTO=2|TIME=1796400000|TZ=-360",
+      "expect": {
+        "proto": 2,
+        "time": 1796400000,
+        "tz_minutes": -360
+      }
+    },
+    {
+      "name": "work_v2",
+      "line": "HB1|T=WORK|SEQ=3|DOCKEN=1|DOCK=bmdpbng=,1,VXAgMyBkYXlz;ZGIvcHJpbWFyeQ==,1,VXAgMyBkYXlzIChoZWFsdGh5KQ==;YTtiPWN8ZA==,0,RXhpdGVkICgwKSAyIGhvdXJzIGFnbw==|VMSEN=1|VMS=d2luMTE=,running,4,8192,UnVubmluZw==;dWJ1bnR1L2Rldg==,paused,2,4096,UGF1c2Vk;dHJ1ZW5hcw==,shutoff,2,16384,U2h1dCBvZmY=;b2xk,shutoff,,1024,U2h1dCBvZmY=",
+      "expect": {
+        "docker": [
+          {
+            "name": "nginx",
+            "running": true,
+            "status": "Up 3 days"
+          },
+          {
+            "name": "db/primary",
+            "running": true,
+            "status": "Up 3 days (healthy)"
+          },
+          {
+            "name": "a;b=c|d",
+            "running": false,
+            "status": "Exited (0) 2 hours ago"
+          }
+        ],
+        "vms": [
+          {
+            "name": "win11",
+            "state": "running",
+            "vcpus": 4,
+            "mem_mib": 8192,
+            "label": "Running"
+          },
+          {
+            "name": "ubuntu/dev",
+            "state": "paused",
+            "vcpus": 2,
+            "mem_mib": 4096,
+            "label": "Paused"
+          },
+          {
+            "name": "truenas",
+            "state": "shutoff",
+            "vcpus": 2,
+            "mem_mib": 16384,
+            "label": "Shut off"
+          },
+          {
+            "name": "old",
+            "state": "shutoff",
+            "vcpus": -1,
+            "mem_mib": 1024,
+            "label": "Shut off"
+          }
+        ]
+      }
+    },
+    {
+      "name": "work_v2_empty",
+      "line": "HB1|T=WORK|SEQ=4|DOCKEN=1|DOCK=|VMSEN=0|VMS=",
+      "expect": {
+        "docker": [],
+        "vms_enabled": false
+      }
+    },
+    {
+      "name": "cmd_docker_stop",
+      "line": "HB1|T=CMD|ID=7|DO=docker_stop|NAME=ZGIvcHJpbWFyeQ==",
+      "expect": {
+        "id": 7,
+        "verb": "docker_stop",
+        "target": "db/primary"
+      }
+    },
+    {
+      "name": "cmd_shutdown",
+      "line": "HB1|T=CMD|ID=8|DO=shutdown",
+      "expect": {
+        "id": 8,
+        "verb": "shutdown",
+        "target": ""
+      }
+    },
+    {
+      "name": "ack_ok",
+      "line": "HB1|T=ACK|ID=7|OK=1|MSG=U3RvcHBlZCBkYi9wcmltYXJ5",
+      "expect": {
+        "id": 7,
+        "ok": true,
+        "msg": "Stopped db/primary"
+      }
+    },
+    {
+      "name": "ack_refused",
+      "line": "HB1|T=ACK|ID=8|OK=0|MSG=SG9zdCBjb21tYW5kcyBhcmUgdHVybmVkIG9mZg==",
+      "expect": {
+        "id": 8,
+        "ok": false,
+        "msg": "Host commands are turned off"
+      }
+    },
+    {
+      "name": "net_connected",
+      "line": "HB1|T=NET|STATE=CONNECTED|RSSI=-61|IP=192.0.2.50|SSID=QmVuY2gsIE5ldA==",
+      "expect": {
+        "state": "CONNECTED",
+        "rssi": -61,
+        "ip": "192.0.2.50",
+        "ssid": "Bench, Net"
+      }
+    },
+    {
+      "name": "net_disconnected",
+      "line": "HB1|T=NET|STATE=DISCONNECTED|REASON=201|SSID=QmVuY2g=",
+      "expect": {
+        "state": "DISCONNECTED",
+        "reason": 201,
+        "ssid": "Bench"
+      }
+    },
+    {
+      "name": "net_off",
+      "line": "HB1|T=NET|STATE=OFF",
+      "expect": {
+        "state": "OFF"
+      }
+    }
+  ]
+}

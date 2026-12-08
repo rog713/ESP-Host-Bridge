@@ -1,0 +1,73 @@
+# Host Key display: ESP32-S3R8 (8 MB octal PSRAM), 16 MB flash, CO5300 AMOLED 280x456, FT3168 touch.
+CONFIG_IDF_TARGET="esp32s3"
+
+# Flash and partitions
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# PSRAM: malloc may use it for large blocks; small blocks and 64 KB stay internal for drivers.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=65536
+
+# The host link and the console share the chip's built-in USB-Serial-JTAG port (never TinyUSB),
+# so esptool can always reset and flash the display over the same cable.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+CONFIG_LOG_COLORS=n
+
+# A new image must confirm itself after its first boot, or the bootloader goes back to the old one.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# A crash leaves a core dump in the coredump partition, decoded later with that build's ELF.
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
+CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
+
+# Task watchdog: the link receive task, the core control task and the UI loop subscribe and feed it (link_usb.c,
+# app_core.c, app_main.c). 10 s is far beyond any normal pass (the slowest, an update's END, is expected around a second);
+# a timeout panics, so the core dump above records where the task was stuck.
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=10
+
+# The build id is the first 16 hex digits of the image's ELF SHA-256.
+CONFIG_APP_RETRIEVE_LEN_ELF_SHA=16
+
+CONFIG_FREERTOS_HZ=1000
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+# The chip's full speed: at 160 MHz the screensaver's frames took 52 ms, over its 50 ms period.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# LVGL 9.4.0
+CONFIG_LV_COLOR_DEPTH_16=y
+# LVGL's objects and caches go to PSRAM (board/lvgl_mem_psram.c); internal RAM is kept for drivers and Wi-Fi.
+CONFIG_LV_USE_CUSTOM_MALLOC=y
+CONFIG_LV_USE_CLIB_STRING=y
+CONFIG_LV_USE_CLIB_SPRINTF=y
+CONFIG_LV_DEF_REFR_PERIOD=16
+# Room for every circle radius the UI draws at once (the screensaver's discs alone have five); at 4 the cache thrashed
+# and each disc's mask was built again.
+CONFIG_LV_DRAW_SW_CIRCLE_CACHE_SIZE=8
+CONFIG_LV_FONT_MONTSERRAT_14=y
+# The UI's text and icons are the ESPHome firmware's own fonts (Arimo, Material Design Icons), drawn at run time
+# from the subsets in main/ui/fonts (tools/make_ui_fonts.py).
+CONFIG_LV_USE_TINY_TTF=y
+CONFIG_LV_TINY_TTF_CACHE_GLYPH_CNT=256
+
+# Wi-Fi (only for Wake Host): its buffers and lwIP go to PSRAM where they can, to keep internal RAM for the panel.
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+
+# The system event task runs the Wi-Fi handlers, whose log lines go through the USB link's vprintf (a 256-byte buffer
+# and a driver write): 2304 bytes is too tight for that over months of access-point restarts.
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=3584

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Host Bridge">
+  <rect width="64" height="64" rx="16" fill="#eef4ff"/>
+  <g fill="none" stroke="#4a86ff" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.2">
+    <path d="M16 42V24"/>
+    <path d="M48 42V24"/>
+    <path d="M22 42h20"/>
+    <path d="M16 25h8"/>
+    <path d="M40 25h8"/>
+    <path d="M24 25c2.7-5 5.2-7.2 8-7.2s5.3 2.2 8 7.2"/>
+    <circle cx="16" cy="48" r="3"/>
+    <circle cx="48" cy="48" r="3"/>
+  </g>
+</svg>

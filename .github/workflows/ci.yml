@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  host-bridge:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Host Bridge
+        run: python -m pip install ./host-bridge/core
+      - name: Core tests
+        working-directory: host-bridge/core
+        run: python -m unittest discover -s tests
+      - name: Unraid tests
+        working-directory: host-bridge/unraid
+        run: python -m unittest discover -s tests
+      - name: Firmware host tests
+        run: python firmware/app/tests/run_host_tests.py
+      - name: Page script syntax
+        run: node --check host-bridge/core/esp_host_bridge/host_ui.js
+      - name: Unraid package
+        working-directory: host-bridge/unraid
+        run: |
+          bash unraid_plugin/build_unraid_plugin.sh
+          bash scripts/verify_unraid_package.sh
+      - name: Export check
+        run: python scripts/export_check.py host-bridge/unraid/unraid_plugin/dist/*.txz
+
+  firmware:
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.5.4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and package
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          cd firmware/app
+          idf.py build
+          python3 tools/build_release.py --no-build --out release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-key-firmware
+          path: |
+            firmware/app/release/*.zip
+            firmware/app/elf-archive/*/host_key.elf

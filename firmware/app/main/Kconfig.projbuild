@@ -1,0 +1,20 @@
+menu "Host Key"
+
+    config HK_BENCH_BAD_IMAGE
+        bool "Bench only: build an image that never confirms itself"
+        default n
+        help
+            For the rollback test. Installed as an update, this image shows a countdown, restarts
+            after 20 seconds without confirming itself, and the bootloader goes back to the image
+            that was running before. Never release an image built with this on.
+
+    config HK_BENCH_CRASH_IMAGE
+        bool "Bench only: the bad image crashes instead of restarting"
+        depends on HK_BENCH_BAD_IMAGE
+        default n
+        help
+            For the crash record test. The bad image aborts after 20 seconds, so the panic handler
+            writes a core dump before the bootloader goes back to the previous image, which then
+            offers the crash record (DEV CORE=1) to Host Bridge.
+
+endmenu

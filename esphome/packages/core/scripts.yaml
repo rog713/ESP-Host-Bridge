@@ -1,0 +1,2600 @@
+  - id: navigate_info_page
+    parameters:
+      current_page: int
+      direction: int
+    then:
+      - lambda: |-
+          auto load_page = [&](int page) -> bool {
+            if (page == ${PAGE_NETWORK} && id(Info_1)->obj != nullptr) { lv_scr_load(id(Info_1)->obj); return true; }
+            if (page == ${PAGE_SYSTEM} && id(Info_2)->obj != nullptr) { lv_scr_load(id(Info_2)->obj); return true; }
+            if (page == ${PAGE_CPU_TEMP} && id(Info_3)->obj != nullptr) { lv_scr_load(id(Info_3)->obj); return true; }
+            if (page == ${PAGE_DISK_TEMP} && id(Info_4)->obj != nullptr) { lv_scr_load(id(Info_4)->obj); return true; }
+            if (page == ${PAGE_DISK_USAGE} && id(Info_5)->obj != nullptr) { lv_scr_load(id(Info_5)->obj); return true; }
+            if (page == ${PAGE_HOST_NAME} && id(Info_8)->obj != nullptr) { lv_scr_load(id(Info_8)->obj); return true; }
+            if (page == ${PAGE_UPTIME} && id(Info_7)->obj != nullptr) { lv_scr_load(id(Info_7)->obj); return true; }
+            return false;
+          };
+
+          const int pages[] = {
+            ${PAGE_NETWORK},
+            ${PAGE_SYSTEM},
+            ${PAGE_CPU_TEMP},
+            ${PAGE_DISK_TEMP},
+            ${PAGE_DISK_USAGE},
+            ${PAGE_HOST_NAME},
+            ${PAGE_UPTIME},
+          };
+          constexpr size_t page_count = sizeof(pages) / sizeof(pages[0]);
+
+          int idx = -1;
+          for (size_t i = 0; i < page_count; i++) {
+            if (pages[i] == current_page) {
+              idx = (int) i;
+              break;
+            }
+          }
+          if (idx < 0) {
+            if (id(HOME)->obj != nullptr) lv_scr_load(id(HOME)->obj);
+            return;
+          }
+
+          const int step_direction = direction >= 0 ? 1 : -1;
+          for (int step = 1; step < (int) page_count; step++) {
+            const int candidate_index = (idx + (step_direction * step) + (int) page_count) % (int) page_count;
+            const int candidate = pages[candidate_index];
+            if (load_page(candidate)) return;
+          }
+
+          if (id(HOME)->obj != nullptr) lv_scr_load(id(HOME)->obj);
+
+  - id: sync_info_header_dots
+    parameters:
+      current_page: int
+    then:
+      - lambda: |-
+          auto dots_container = [&](int page) -> lv_obj_t * {
+            if (page == ${PAGE_NETWORK}) return id(info_network_dots);
+            if (page == ${PAGE_SYSTEM}) return id(info_system_dots);
+            if (page == ${PAGE_CPU_TEMP}) return id(info_cpu_temp_dots);
+            if (page == ${PAGE_DISK_TEMP}) return id(info_disk_temp_dots);
+            if (page == ${PAGE_DISK_USAGE}) return id(info_disk_usage_dots);
+            if (page == ${PAGE_HOST_NAME}) return id(info_host_name_dots);
+            if (page == ${PAGE_UPTIME}) return id(info_uptime_dots);
+            return nullptr;
+          };
+
+          const int pages[] = {
+            ${PAGE_NETWORK},
+            ${PAGE_SYSTEM},
+            ${PAGE_CPU_TEMP},
+            ${PAGE_DISK_TEMP},
+            ${PAGE_DISK_USAGE},
+            ${PAGE_HOST_NAME},
+            ${PAGE_UPTIME},
+          };
+          constexpr int visible_count = sizeof(pages) / sizeof(pages[0]);
+
+          int active_index = -1;
+          for (int i = 0; i < visible_count; i++) {
+            if (pages[i] == current_page) {
+              active_index = i;
+              break;
+            }
+          }
+
+          lv_obj_t *container = dots_container(current_page);
+          if (container == nullptr) return;
+          lv_obj_clear_flag(container, LV_OBJ_FLAG_HIDDEN);
+
+          const uint32_t inactive_bg_opa = 102U;
+          const uint32_t active_border_opa = 153U;
+          const int slot_w = 12;
+          const int cont_w = 106;
+          const int total_slots_w = visible_count * slot_w;
+          const int start_x = (cont_w - total_slots_w) / 2;
+          uint32_t child_count = lv_obj_get_child_cnt(container);
+          while (child_count < visible_count) {
+            lv_obj_t *dot = lv_obj_create(container);
+            lv_obj_remove_style_all(dot);
+            lv_obj_set_size(dot, 6, 6);
+            lv_obj_set_style_radius(dot, 3, 0);
+            lv_obj_set_style_bg_color(dot, lv_color_make(0x7F, 0xC4, 0xFF), 0);
+            lv_obj_set_style_bg_opa(dot, inactive_bg_opa, 0);
+            lv_obj_set_style_border_width(dot, 0, 0);
+            lv_obj_set_style_pad_all(dot, 0, 0);
+            lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
+            child_count = lv_obj_get_child_cnt(container);
+          }
+
+          for (uint32_t i = 0; i < child_count; i++) {
+            lv_obj_t *dot = lv_obj_get_child(container, i);
+            if (dot == nullptr) continue;
+            if ((int) i >= visible_count) {
+              lv_obj_add_flag(dot, LV_OBJ_FLAG_HIDDEN);
+              continue;
+            }
+
+            lv_obj_clear_flag(dot, LV_OBJ_FLAG_HIDDEN);
+            const bool active = ((int) i == active_index);
+            const int dot_size = 7;
+            const int dot_x = start_x + ((int) i * slot_w) + ((slot_w - dot_size) / 2);
+            lv_obj_set_pos(dot, dot_x, 1);
+            lv_obj_set_size(dot, dot_size, dot_size);
+            lv_obj_set_style_radius(dot, 4, 0);
+            lv_obj_set_style_bg_color(dot, active ? lv_color_make(0xBF, 0xE9, 0xFF) : lv_color_make(0x7F, 0xC4, 0xFF), 0);
+            lv_obj_set_style_bg_opa(dot, active ? (lv_opa_t) LV_OPA_COVER : (lv_opa_t) inactive_bg_opa, 0);
+            lv_obj_set_style_border_width(dot, active ? 1 : 0, 0);
+            lv_obj_set_style_border_color(dot, lv_color_make(0xE0, 0xF2, 0xFE), 0);
+            lv_obj_set_style_border_opa(dot, active ? (lv_opa_t) active_border_opa : (lv_opa_t) LV_OPA_TRANSP, 0);
+          }
+
+  - id: sync_all_info_header_dots
+    then:
+      - script.execute:
+          id: sync_info_header_dots
+          current_page: ${PAGE_NETWORK}
+      - script.execute:
+          id: sync_info_header_dots
+          current_page: ${PAGE_SYSTEM}
+      - script.execute:
+          id: sync_info_header_dots
+          current_page: ${PAGE_CPU_TEMP}
+      - script.execute:
+          id: sync_info_header_dots
+          current_page: ${PAGE_DISK_TEMP}
+      - script.execute:
+          id: sync_info_header_dots
+          current_page: ${PAGE_DISK_USAGE}
+      - script.execute:
+          id: sync_info_header_dots
+          current_page: ${PAGE_HOST_NAME}
+      - script.execute:
+          id: sync_info_header_dots
+          current_page: ${PAGE_UPTIME}
+      - lambda: |-
+          id(info_dots_dirty) = false;
+
+  - id: sync_workload_platform_labels
+    then:
+      - lambda: |-
+          const bool ha = id(homeassistant_mode_enabled);
+          if (id(workloads_header_title) != nullptr) {
+            lv_label_set_text(id(workloads_header_title), ha ? "Apps" : "Docker");
+          }
+          if (id(workload_vms_header_title) != nullptr) {
+            lv_label_set_text(id(workload_vms_header_title), ha ? "Integrations" : "Virtual Machines");
+          }
+          if (id(docker_modal_title) != nullptr) {
+            lv_label_set_text(id(docker_modal_title), ha ? "Apps" : "Docker");
+          }
+          if (id(docker_modal_subtitle) != nullptr) {
+            lv_label_set_text(id(docker_modal_subtitle), ha ? "Home Assistant add-on control" : "Container control");
+          }
+          if (id(vms_modal_title) != nullptr) {
+            lv_label_set_text(id(vms_modal_title), ha ? "Integrations" : "Virtual Machines");
+          }
+          if (id(vms_modal_subtitle) != nullptr) {
+            lv_label_set_text(id(vms_modal_subtitle), ha ? "Home Assistant integration control" : "Virtual machine control");
+          }
+  - id: show_first_workload_page
+    then:
+      - lambda: |-
+          if (id(docker_metrics_enabled) && id(WORKLOADS)->obj != nullptr) { lv_scr_load(id(WORKLOADS)->obj); return; }
+          if (id(vms_metrics_enabled) && id(WORKLOAD_VMS)->obj != nullptr) { lv_scr_load(id(WORKLOAD_VMS)->obj); return; }
+          if (id(HOME)->obj != nullptr) lv_scr_load(id(HOME)->obj);
+
+  - id: show_next_workload_page
+    parameters:
+      current_page: int
+    then:
+      - lambda: |-
+          if (current_page == ${PAGE_WORKLOADS}) {
+            const int count = std::max(1, id(docker_deck_page_count));
+            id(docker_deck_page) = (id(docker_deck_page) + 1) % count;
+            id(docker_prev_payload).clear();
+            id(docker_dirty) = true;
+            return;
+          }
+          if (current_page == ${PAGE_WORKLOAD_VMS}) {
+            const int count = std::max(1, id(vms_deck_page_count));
+            id(vms_deck_page) = (id(vms_deck_page) + 1) % count;
+            id(vms_prev_payload).clear();
+            id(vms_dirty) = true;
+            return;
+          }
+      - script.execute: sync_docker_ui
+      - script.execute: sync_vms_ui
+      - script.execute:
+          id: sync_workload_header_dots
+          current_page: !lambda 'return current_page;'
+
+  - id: show_prev_workload_page
+    parameters:
+      current_page: int
+    then:
+      - lambda: |-
+          if (current_page == ${PAGE_WORKLOADS}) {
+            const int count = std::max(1, id(docker_deck_page_count));
+            id(docker_deck_page) = (id(docker_deck_page) + count - 1) % count;
+            id(docker_prev_payload).clear();
+            id(docker_dirty) = true;
+            return;
+          }
+          if (current_page == ${PAGE_WORKLOAD_VMS}) {
+            const int count = std::max(1, id(vms_deck_page_count));
+            id(vms_deck_page) = (id(vms_deck_page) + count - 1) % count;
+            id(vms_prev_payload).clear();
+            id(vms_dirty) = true;
+            return;
+          }
+      - script.execute: sync_docker_ui
+      - script.execute: sync_vms_ui
+      - script.execute:
+          id: sync_workload_header_dots
+          current_page: !lambda 'return current_page;'
+
+  - id: sync_workload_header_dots
+    parameters:
+      current_page: int
+    then:
+      - lambda: |-
+          lv_obj_t *container = nullptr;
+          lv_obj_t *dots[4] = {nullptr, nullptr, nullptr, nullptr};
+          int page = 0;
+          int count = 1;
+          if (current_page == ${PAGE_WORKLOADS}) {
+            container = id(workloads_page1_dots);
+            dots[0] = id(docker_deck_dot_0);
+            dots[1] = id(docker_deck_dot_1);
+            dots[2] = id(docker_deck_dot_2);
+            dots[3] = id(docker_deck_dot_3);
+            page = id(docker_deck_page);
+            count = id(docker_deck_page_count);
+          } else if (current_page == ${PAGE_WORKLOAD_VMS}) {
+            container = id(workloads_page2_dots);
+            dots[0] = id(vms_deck_dot_0);
+            dots[1] = id(vms_deck_dot_1);
+            dots[2] = id(vms_deck_dot_2);
+            dots[3] = id(vms_deck_dot_3);
+            page = id(vms_deck_page);
+            count = id(vms_deck_page_count);
+          }
+          if (container == nullptr) return;
+          if (count <= 1) {
+            lv_obj_add_flag(container, LV_OBJ_FLAG_HIDDEN);
+            return;
+          }
+          lv_obj_clear_flag(container, LV_OBJ_FLAG_HIDDEN);
+          const uint32_t inactive_bg_opa = 102U;
+          const uint32_t active_border_opa = 153U;
+          const int slot_w = 12;
+          const int cont_w = 50;
+          const int dot_size = 7;
+          const int start_x = (cont_w - (count * slot_w)) / 2;
+          for (int i = 0; i < 4; i++) {
+            if (dots[i] == nullptr) continue;
+            if (i >= count) {
+              lv_obj_add_flag(dots[i], LV_OBJ_FLAG_HIDDEN);
+              continue;
+            }
+            lv_obj_clear_flag(dots[i], LV_OBJ_FLAG_HIDDEN);
+            const bool active = i == page;
+            const int dot_x = start_x + (i * slot_w) + ((slot_w - dot_size) / 2);
+            lv_obj_set_pos(dots[i], dot_x, 1);
+            lv_obj_set_size(dots[i], dot_size, dot_size);
+            lv_obj_set_style_radius(dots[i], 4, 0);
+            lv_obj_set_style_bg_color(dots[i], active ? lv_color_make(0xBF, 0xE9, 0xFF) : lv_color_make(0x7F, 0xC4, 0xFF), 0);
+            lv_obj_set_style_bg_opa(dots[i], active ? (lv_opa_t) LV_OPA_COVER : (lv_opa_t) inactive_bg_opa, 0);
+            lv_obj_set_style_border_width(dots[i], active ? 1 : 0, 0);
+            lv_obj_set_style_border_color(dots[i], lv_color_make(0xE0, 0xF2, 0xFE), 0);
+            lv_obj_set_style_border_opa(dots[i], active ? (lv_opa_t) active_border_opa : (lv_opa_t) LV_OPA_TRANSP, 0);
+          }
+
+  - id: sync_all_workload_header_dots
+    then:
+      - script.execute:
+          id: sync_workload_header_dots
+          current_page: ${PAGE_WORKLOADS}
+      - script.execute:
+          id: sync_workload_header_dots
+          current_page: ${PAGE_WORKLOAD_VMS}
+      - lambda: |-
+          id(workload_dots_dirty) = false;
+
+  - id: navigate_control_page
+    parameters:
+      current_page: int
+    then:
+      - lambda: |-
+          const bool show_first = current_page == ${PAGE_SETTINGS_2};
+          if (show_first) {
+            if (id(Settings_1)->obj != nullptr) lv_scr_load(id(Settings_1)->obj);
+            return;
+          }
+          if (id(Settings_2)->obj != nullptr) lv_scr_load(id(Settings_2)->obj);
+
+  - id: sync_control_header_dots
+    parameters:
+      current_page: int
+    then:
+      - lambda: |-
+          const int pages[] = { ${PAGE_SETTINGS_1}, ${PAGE_SETTINGS_2} };
+          auto dots_container = [&](int page) -> lv_obj_t * {
+            if (page == ${PAGE_SETTINGS_1}) return id(settings_1_control_dots);
+            if (page == ${PAGE_SETTINGS_2}) return id(settings_2_control_dots);
+            return nullptr;
+          };
+          int visible_pages[2]; int visible_count = 0; int active_index = -1;
+          for (int page : pages) visible_pages[visible_count++] = page;
+          for (int i = 0; i < visible_count; i++) if (visible_pages[i] == current_page) { active_index = i; break; }
+          lv_obj_t *container = dots_container(current_page);
+          if (container == nullptr) return;
+          if (visible_count <= 1) { lv_obj_add_flag(container, LV_OBJ_FLAG_HIDDEN); return; }
+          lv_obj_clear_flag(container, LV_OBJ_FLAG_HIDDEN);
+          lv_obj_update_layout(container);
+          const int slot_w = 13;
+          const int measured_w = lv_obj_get_width(container);
+          const int cont_w = measured_w > 0 ? measured_w : 46;
+          const int total_slots_w = visible_count * slot_w;
+          const int start_x = (cont_w - total_slots_w) / 2;
+          uint32_t child_count = lv_obj_get_child_cnt(container);
+          while ((int)child_count < visible_count) {
+            lv_obj_t *dot = lv_obj_create(container);
+            lv_obj_remove_style_all(dot);
+            lv_obj_set_style_pad_all(dot, 0, 0);
+            lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
+            child_count = lv_obj_get_child_cnt(container);
+          }
+          for (uint32_t i = 0; i < child_count; i++) {
+            lv_obj_t *dot = lv_obj_get_child(container, i);
+            if ((int)i >= visible_count) { lv_obj_add_flag(dot, LV_OBJ_FLAG_HIDDEN); continue; }
+            lv_obj_clear_flag(dot, LV_OBJ_FLAG_HIDDEN);
+            const bool active = ((int)i == active_index);
+            const int dot_size = 8;
+            lv_obj_set_pos(dot, start_x + ((int)i * slot_w) + ((slot_w - dot_size) / 2), active ? 1 : 2);
+            lv_obj_set_size(dot, dot_size, dot_size);
+            lv_obj_set_style_radius(dot, 4, 0);
+            lv_obj_set_style_bg_color(dot, active ? lv_color_make(0xBF,0xE9,0xFF) : lv_color_make(0x7F,0xC4,0xFF), 0);
+            lv_obj_set_style_bg_opa(dot, active ? (lv_opa_t) LV_OPA_COVER : (lv_opa_t) 102U, 0);
+            lv_obj_set_style_border_width(dot, active ? 1 : 0, 0);
+            lv_obj_set_style_border_color(dot, lv_color_make(0xE0,0xF2,0xFE), 0);
+            lv_obj_set_style_border_opa(dot, active ? (lv_opa_t) 153U : (lv_opa_t) LV_OPA_TRANSP, 0);
+          }
+
+  - id: sync_all_control_header_dots
+    then:
+      - script.execute:
+          id: sync_control_header_dots
+          current_page: ${PAGE_SETTINGS_1}
+      - script.execute:
+          id: sync_control_header_dots
+          current_page: ${PAGE_SETTINGS_2}
+      - lambda: |-
+          id(control_dots_dirty) = false;
+
+  - id: sync_home_launchers
+    then:
+      - lambda: |-
+          const bool hb1_services_known = id(hb1_proto_seen);
+          const bool workloads_visible =
+              !hb1_services_known ||
+              id(docker_metrics_enabled) ||
+              id(vms_metrics_enabled);
+          if (id(workloads_btn) != nullptr) {
+            if (workloads_visible) lv_obj_clear_flag(id(workloads_btn), LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_add_flag(id(workloads_btn), LV_OBJ_FLAG_HIDDEN);
+          }
+          if (id(workloads_btn_img) != nullptr) {
+            if (id(homeassistant_mode_enabled)) {
+              lv_label_set_text(id(workloads_btn_img), "󰾰");
+            } else {
+              lv_label_set_text(id(workloads_btn_img), "󰍺");
+            }
+          }
+          if (id(media_btn_img) != nullptr) {
+            if (id(homeassistant_mode_enabled)) {
+              lv_label_set_text(id(media_btn_img), "󰩦");
+            } else {
+              lv_label_set_text(id(media_btn_img), "󰡨");
+            }
+          }
+          if (id(cntr_btn_img) != nullptr) {
+            if (id(homeassistant_mode_enabled)) {
+              lv_obj_set_style_text_font(id(cntr_btn_img), id(mdi_60), LV_PART_MAIN);
+              lv_label_set_text(id(cntr_btn_img), "󰟐");
+            } else {
+              lv_obj_set_style_text_font(id(cntr_btn_img), id(mi_60), LV_PART_MAIN);
+              lv_label_set_text(id(cntr_btn_img), "");
+            }
+          }
+          id(home_launchers_dirty) = false;
+
+  - id: restore_last_page
+    then:
+      - lambda: |-
+          auto page_enabled = [&](int page) -> bool {
+            if (page == ${PAGE_WORKLOADS}) return id(docker_metrics_enabled);
+            if (page == ${PAGE_WORKLOAD_VMS}) return id(vms_metrics_enabled);
+            return true;
+          };
+
+          const int p = id(ui_last_page_idx);
+          if (!page_enabled(p)) {
+            if (p == ${PAGE_WORKLOADS} || p == ${PAGE_WORKLOAD_VMS}) { id(show_first_workload_page)->execute(); return; }
+            if (id(HOME)->obj != nullptr) lv_scr_load(id(HOME)->obj);
+            return;
+          }
+          if (p == ${PAGE_WORKLOADS} && id(WORKLOADS)->obj != nullptr) { lv_scr_load(id(WORKLOADS)->obj); return; }
+          if (p == ${PAGE_SETTINGS_1} && id(Settings_1)->obj != nullptr) { lv_scr_load(id(Settings_1)->obj); return; }
+          if (p == ${PAGE_SETTINGS_2} && id(Settings_2)->obj != nullptr) { lv_scr_load(id(Settings_2)->obj); return; }
+          if (p == ${PAGE_NETWORK} && id(Info_1)->obj != nullptr) { lv_scr_load(id(Info_1)->obj); return; }
+          if (p == ${PAGE_SYSTEM} && id(Info_2)->obj != nullptr) { lv_scr_load(id(Info_2)->obj); return; }
+          if (p == ${PAGE_CPU_TEMP} && id(Info_3)->obj != nullptr) { lv_scr_load(id(Info_3)->obj); return; }
+          if (p == ${PAGE_DISK_TEMP} && id(Info_4)->obj != nullptr) { lv_scr_load(id(Info_4)->obj); return; }
+          if (p == ${PAGE_DISK_USAGE} && id(Info_5)->obj != nullptr) { lv_scr_load(id(Info_5)->obj); return; }
+          if (p == ${PAGE_HOST_NAME} && id(Info_8)->obj != nullptr) { lv_scr_load(id(Info_8)->obj); return; }
+          if (p == ${PAGE_UPTIME} && id(Info_7)->obj != nullptr) { lv_scr_load(id(Info_7)->obj); return; }
+          if (p == ${PAGE_WORKLOAD_VMS} && id(WORKLOAD_VMS)->obj != nullptr) { lv_scr_load(id(WORKLOAD_VMS)->obj); return; }
+          if (id(HOME)->obj != nullptr) lv_scr_load(id(HOME)->obj);
+
+  - id: notify_host_display_sleep
+    then:
+      - lambda: |-
+          static const char msg[] = "CMD=display_sleep\n";
+          id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(msg), sizeof(msg) - 1U);
+
+  - id: notify_host_display_wake
+    then:
+      - lambda: |-
+          static const char msg[] = "CMD=display_wake\n";
+          id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(msg), sizeof(msg) - 1U);
+
+  - id: notify_host_wifi_status
+    then:
+      - lambda: |-
+          auto sanitize = [](std::string value) -> std::string {
+            for (char &ch : value) {
+              if (ch == ',' || ch == '\r' || ch == '\n') ch = '_';
+            }
+            return value;
+          };
+          const bool connected = id(esp_wifi_connected);
+          if (!connected) {
+            char buf[112];
+            snprintf(buf, sizeof(buf), "ESP=WIFI,STATE=DISCONNECTED,REASON=%ld,SSID_LEN=%u\n",
+                     (long)host_key_wifi_disconnect_reason,
+                     (unsigned)host_key_wifi_disconnect_ssid_len);
+            id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(buf), strlen(buf));
+            return;
+          }
+          const std::string ssid = sanitize(id(esp_wifi_ssid).state.c_str());
+          const std::string ip = sanitize(id(esp_wifi_ip_address).state.c_str());
+          const float rssi_f = id(esp_wifi_rssi_dbm).state;
+          const bool have_rssi = (rssi_f == rssi_f) && rssi_f > -200.0f && rssi_f < 1.0f;
+          char buf[192];
+          if (have_rssi) {
+            const int rssi = (int)(rssi_f >= 0.0f ? (rssi_f + 0.5f) : (rssi_f - 0.5f));
+            snprintf(buf, sizeof(buf), "ESP=WIFI,STATE=CONNECTED,RSSI=%d,IP=%s,SSID=%s\n",
+                     rssi, ip.empty() ? "-" : ip.c_str(), ssid.empty() ? "-" : ssid.c_str());
+          } else {
+            snprintf(buf, sizeof(buf), "ESP=WIFI,STATE=CONNECTED,IP=%s,SSID=%s\n",
+                     ip.empty() ? "-" : ip.c_str(), ssid.empty() ? "-" : ssid.c_str());
+          }
+          id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(buf), strlen(buf));
+
+  - id: sync_host_name_page
+    then:
+      - lambda: |-
+          if (id(host_name_hint_label) != nullptr) {
+            if (id(hints_dismissed)) lv_obj_add_flag(id(host_name_hint_label), LV_OBJ_FLAG_HIDDEN);
+            else lv_obj_clear_flag(id(host_name_hint_label), LV_OBJ_FLAG_HIDDEN);
+          }
+          auto clean_value = [](std::string value, const char *fallback) -> std::string {
+            while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) value.erase(value.begin());
+            while (!value.empty() && (value.back() == ' ' || value.back() == '\t')) value.pop_back();
+            if (value.empty() || value == "--") return fallback;
+            return value;
+          };
+
+          const bool have_name = !id(host_name_last).empty();
+          const std::string host_name = have_name ? clean_value(id(host_name_last), "--") : "Waiting";
+          const std::string host_ip = id(hb1_host_ip_seen) ? clean_value(id(hb1_host_ip), "--") : "--";
+
+          lv_color_t value_color = have_name ? lv_color_make(0xE0, 0xF2, 0xFE) : lv_color_make(0x9C, 0xA3, 0xAF);
+          if (id(host_name_value) != nullptr) {
+            lv_label_set_text(id(host_name_value), host_name.c_str());
+            lv_obj_set_style_text_color(id(host_name_value), value_color, 0);
+          }
+          if (id(host_ip_value) != nullptr) {
+            lv_label_set_text(id(host_ip_value), host_ip.c_str());
+            lv_obj_set_style_text_color(id(host_ip_value), value_color, 0);
+          }
+
+  - id: open_docker_modal
+    parameters:
+      row: int
+    then:
+      - lambda: |-
+          std::string name;
+          bool running = false;
+          if (row == 0) {
+            name = id(docker_row_0_container);
+            running = id(docker_row_0_running);
+          } else if (row == 1) {
+            name = id(docker_row_1_container);
+            running = id(docker_row_1_running);
+          } else if (row == 2) {
+            name = id(docker_row_2_container);
+            running = id(docker_row_2_running);
+          }
+          if (name.empty() || id(docker_name_modal_text) == nullptr) return;
+          lv_label_set_text(id(docker_name_modal_text), name.c_str());
+          id(docker_modal_running) = running;
+      - script.execute: sync_docker_modal
+      - lvgl.widget.show: docker_name_modal
+
+  - id: open_vms_modal
+    parameters:
+      row: int
+    then:
+      - lambda: |-
+          if (id(vms_name_modal_text) == nullptr || id(vms_modal_status_text) == nullptr ||
+              id(vms_modal_details_text) == nullptr) return;
+          lv_obj_t *row_name = nullptr;
+          if (row == 0) row_name = id(vms_row_0_name);
+          else if (row == 1) row_name = id(vms_row_1_name);
+          else if (row == 2) row_name = id(vms_row_2_name);
+          if (row_name == nullptr) return;
+          const char *raw_name = lv_label_get_text(row_name);
+          if (raw_name == nullptr) return;
+          const std::string name = std::string(raw_name);
+          if (name.empty() || name == "--" || name == "Loading..." ||
+              name == "Host offline" || name == "Stale data" ||
+              name == "No virtual machines") return;
+
+          std::string state_key = "stopped";
+          std::string state_label = "Stopped";
+          int vcpus = 0;
+          int mem_mib = 0;
+          const std::string payload = id(vms_guests_compact).state;
+          size_t start = 0;
+          while (start <= payload.size()) {
+            size_t end = payload.find(';', start);
+            std::string item = (end == std::string::npos) ? payload.substr(start) : payload.substr(start, end - start);
+            if (!item.empty() && item != "-") {
+              std::string parts[5];
+              size_t part_start = 0;
+              int part_idx = 0;
+              while (part_idx < 5 && part_start <= item.size()) {
+                size_t part_end = item.find('|', part_start);
+                if (part_end == std::string::npos) part_end = item.find('=', part_start);
+                if (part_end == std::string::npos) part_end = item.find('/', part_start);
+                parts[part_idx++] = (part_end == std::string::npos) ? item.substr(part_start) : item.substr(part_start, part_end - part_start);
+                if (part_end == std::string::npos) break;
+                part_start = part_end + 1;
+              }
+              if (parts[0] == name) {
+                if (!parts[1].empty()) state_key = parts[1];
+                if (!parts[4].empty()) state_label = parts[4];
+                int parsed_vcpus = atoi(parts[2].c_str());
+                int parsed_mem = atoi(parts[3].c_str());
+                if (parsed_vcpus > 0) vcpus = parsed_vcpus;
+                if (parsed_mem > 0) mem_mib = parsed_mem;
+                break;
+              }
+            }
+            if (end == std::string::npos) break;
+            start = end + 1;
+          }
+
+          id(vms_modal_state_key) = state_key;
+          lv_label_set_text(id(vms_name_modal_text), name.c_str());
+          lv_label_set_text(id(vms_modal_status_text), state_label.c_str());
+          char details[80];
+          if (vcpus > 0 && mem_mib > 0) snprintf(details, sizeof(details), "%d vCPU / %d MiB", vcpus, mem_mib);
+          else if (vcpus > 0) snprintf(details, sizeof(details), "%d vCPU", vcpus);
+          else if (mem_mib > 0) snprintf(details, sizeof(details), "%d MiB", mem_mib);
+          else snprintf(details, sizeof(details), "Details unavailable");
+          lv_label_set_text(id(vms_modal_details_text), details);
+      - script.execute: sync_vms_modal
+      - lvgl.widget.show: vms_name_modal
+
+  - id: sync_docker_modal
+    then:
+      - lambda: |-
+          const bool running = id(docker_modal_running);
+          if (id(docker_modal_status_text) != nullptr) {
+            lv_label_set_text(id(docker_modal_status_text), running ? "Running" : "Stopped");
+            lv_obj_set_style_bg_color(
+                id(docker_modal_status_text),
+                running ? lv_color_make(0x0F, 0x3A, 0x26) : lv_color_make(0x4A, 0x27, 0x10),
+                0);
+            lv_obj_set_style_bg_opa(id(docker_modal_status_text), LV_OPA_90, 0);
+            lv_obj_set_style_border_width(id(docker_modal_status_text), 1, 0);
+            lv_obj_set_style_border_color(
+                id(docker_modal_status_text),
+                running ? lv_color_make(0x86, 0xEF, 0xAC) : lv_color_make(0xFD, 0xBA, 0x74),
+                0);
+            lv_obj_set_style_border_opa(id(docker_modal_status_text), LV_OPA_70, 0);
+            lv_obj_set_style_radius(id(docker_modal_status_text), 12, 0);
+            lv_obj_set_style_pad_left(id(docker_modal_status_text), 12, 0);
+            lv_obj_set_style_pad_right(id(docker_modal_status_text), 12, 0);
+            lv_obj_set_style_pad_top(id(docker_modal_status_text), 5, 0);
+            lv_obj_set_style_pad_bottom(id(docker_modal_status_text), 5, 0);
+            lv_obj_set_style_text_color(
+                id(docker_modal_status_text),
+                running ? lv_color_make(0xDC, 0xF7, 0xE8) : lv_color_make(0xFF, 0xE7, 0xD1),
+                0);
+          }
+
+          auto style_action = [&](lv_obj_t *btn, lv_obj_t *label, bool active,
+                                  lv_color_t active_bg, lv_color_t active_border, lv_color_t active_text) {
+            if (btn == nullptr) return;
+            const lv_color_t inactive_bg = lv_color_make(0x0B, 0x14, 0x2A);
+            const lv_color_t inactive_border = lv_color_make(0x22, 0x3E, 0x7A);
+            const lv_color_t inactive_text = lv_color_make(0x7D, 0x8B, 0xA8);
+            lv_obj_set_style_bg_color(btn, active ? active_bg : inactive_bg, 0);
+            lv_obj_set_style_bg_opa(btn, active ? LV_OPA_90 : LV_OPA_80, 0);
+            lv_obj_set_style_radius(btn, 16, 0);
+            lv_obj_set_style_border_width(btn, 1, 0);
+            lv_obj_set_style_border_color(btn, active ? active_border : inactive_border, 0);
+            lv_obj_set_style_border_opa(btn, active ? LV_OPA_70 : LV_OPA_40, 0);
+            if (label != nullptr) {
+              lv_obj_set_style_text_color(label, active ? active_text : inactive_text, 0);
+            }
+          };
+
+          style_action(
+              id(docker_modal_start_btn),
+              id(docker_modal_start_label),
+              !running,
+              lv_color_make(0x12, 0x35, 0x2B),
+              lv_color_make(0x34, 0xD3, 0x99),
+              lv_color_make(0xE0, 0xF2, 0xFE));
+          style_action(
+              id(docker_modal_stop_btn),
+              id(docker_modal_stop_label),
+              running,
+              lv_color_make(0x3C, 0x16, 0x24),
+              lv_color_make(0xF8, 0x71, 0x71),
+              lv_color_make(0xFE, 0xE2, 0xE2));
+
+  - id: sync_vms_modal
+    then:
+      - lambda: |-
+          const std::string state_key = id(vms_modal_state_key);
+          const bool running = state_key == "running";
+          const bool paused = state_key == "paused";
+          if (id(vms_modal_status_text) != nullptr) {
+            lv_color_t text_color = lv_color_make(0xFF, 0xE7, 0xD1);
+            lv_color_t bg_color = lv_color_make(0x4A, 0x27, 0x10);
+            lv_color_t border_color = lv_color_make(0xFD, 0xBA, 0x74);
+            if (running) {
+              text_color = lv_color_make(0xDC, 0xF7, 0xE8);
+              bg_color = lv_color_make(0x0F, 0x3A, 0x26);
+              border_color = lv_color_make(0x86, 0xEF, 0xAC);
+            } else if (paused) {
+              text_color = lv_color_make(0xFE, 0xF3, 0xC7);
+              bg_color = lv_color_make(0x4A, 0x38, 0x12);
+              border_color = lv_color_make(0xFC, 0xD3, 0x4D);
+            }
+            lv_obj_set_style_bg_color(id(vms_modal_status_text), bg_color, 0);
+            lv_obj_set_style_bg_opa(id(vms_modal_status_text), LV_OPA_90, 0);
+            lv_obj_set_style_border_width(id(vms_modal_status_text), 1, 0);
+            lv_obj_set_style_border_color(id(vms_modal_status_text), border_color, 0);
+            lv_obj_set_style_border_opa(id(vms_modal_status_text), LV_OPA_70, 0);
+            lv_obj_set_style_radius(id(vms_modal_status_text), 12, 0);
+            lv_obj_set_style_pad_left(id(vms_modal_status_text), 12, 0);
+            lv_obj_set_style_pad_right(id(vms_modal_status_text), 12, 0);
+            lv_obj_set_style_pad_top(id(vms_modal_status_text), 5, 0);
+            lv_obj_set_style_pad_bottom(id(vms_modal_status_text), 5, 0);
+            lv_obj_set_style_text_color(
+                id(vms_modal_status_text),
+                text_color,
+                0);
+          }
+
+          auto style_action = [&](lv_obj_t *btn, lv_obj_t *label, bool active,
+                                  lv_color_t active_bg, lv_color_t active_border, lv_color_t active_text) {
+            if (btn == nullptr) return;
+            const lv_color_t inactive_bg = lv_color_make(0x0B, 0x14, 0x2A);
+            const lv_color_t inactive_border = lv_color_make(0x22, 0x3E, 0x7A);
+            const lv_color_t inactive_text = lv_color_make(0x7D, 0x8B, 0xA8);
+            lv_obj_set_style_bg_color(btn, active ? active_bg : inactive_bg, 0);
+            lv_obj_set_style_bg_opa(btn, active ? LV_OPA_90 : LV_OPA_80, 0);
+            lv_obj_set_style_radius(btn, 16, 0);
+            lv_obj_set_style_border_width(btn, 1, 0);
+            lv_obj_set_style_border_color(btn, active ? active_border : inactive_border, 0);
+            lv_obj_set_style_border_opa(btn, active ? LV_OPA_70 : LV_OPA_40, 0);
+            if (label != nullptr) {
+              lv_obj_set_style_text_color(label, active ? active_text : inactive_text, 0);
+            }
+          };
+
+          style_action(
+              id(vms_modal_start_btn),
+              id(vms_modal_start_label),
+              !running,
+              lv_color_make(0x12, 0x35, 0x2B),
+              lv_color_make(0x34, 0xD3, 0x99),
+              lv_color_make(0xE0, 0xF2, 0xFE));
+          style_action(
+              id(vms_modal_stop_btn),
+              id(vms_modal_stop_label),
+              running || paused,
+              lv_color_make(0x3C, 0x16, 0x24),
+              lv_color_make(0xF8, 0x71, 0x71),
+              lv_color_make(0xFE, 0xE2, 0xE2));
+          style_action(
+              id(vms_modal_restart_btn),
+              id(vms_modal_restart_label),
+              running || paused,
+              lv_color_make(0x12, 0x2F, 0x3B),
+              lv_color_make(0x67, 0xE8, 0xF9),
+              lv_color_make(0xEC, 0xFE, 0xFF));
+
+  - id: apply_uniform_press_style
+    then:
+      - lambda: |-
+          const lv_color_t press_bg = lv_color_make(0x1E, 0x3A, 0x8A);
+          const lv_color_t press_border = lv_color_make(0x60, 0xA5, 0xFA);
+          const lv_color_t press_icon = lv_color_make(0xDB, 0xEA, 0xFE);
+
+          auto style = [&](lv_obj_t *obj) {
+            if (obj == nullptr) return;
+            lv_obj_set_style_bg_color(obj, press_bg, LV_STATE_PRESSED);
+            lv_obj_set_style_bg_opa(obj, LV_OPA_60, LV_STATE_PRESSED);
+            lv_obj_set_style_border_color(obj, press_border, LV_STATE_PRESSED);
+            lv_obj_set_style_border_opa(obj, LV_OPA_90, LV_STATE_PRESSED);
+            lv_obj_set_style_border_width(obj, 2, LV_STATE_PRESSED);
+            lv_obj_set_style_translate_y(obj, 2, LV_STATE_PRESSED);
+            lv_obj_set_style_shadow_width(obj, 10, LV_STATE_PRESSED);
+            lv_obj_set_style_shadow_color(obj, lv_color_make(0x00, 0x00, 0x00), LV_STATE_PRESSED);
+            lv_obj_set_style_shadow_opa(obj, LV_OPA_30, LV_STATE_PRESSED);
+          };
+
+          auto style_icon = [&](lv_obj_t *obj) {
+            if (obj == nullptr) return;
+            lv_obj_set_style_text_color(obj, press_icon, LV_STATE_PRESSED);
+          };
+
+          style(id(workloads_btn));
+          style(id(docker_row_0_card));
+          style(id(docker_row_1_card));
+          style(id(docker_row_2_card));
+          style(id(vms_row_0_card));
+          style(id(vms_row_1_card));
+          style(id(vms_row_2_card));
+          style(id(info_btn));
+          style(id(media_btn));
+          style(id(settings_btn));
+          style(id(cntr_btn));
+          style(id(shutdown_btn));
+          style(id(restart_btn));
+          style(id(host_power_wake_btn));
+          style(id(host_power_dismiss_btn));
+          style(id(docker_modal_start_btn));
+          style(id(docker_modal_stop_btn));
+          style(id(docker_modal_close_btn));
+          style(id(vms_modal_start_btn));
+          style(id(vms_modal_stop_btn));
+          style(id(vms_modal_restart_btn));
+          style(id(vms_modal_close_btn));
+
+          style_icon(id(workloads_btn_img));
+          style_icon(id(info_btn_img));
+          style_icon(id(media_btn_img));
+          style_icon(id(settings_btn_img));
+          style_icon(id(cntr_btn_img));
+          style_icon(id(host_power_wake_btn) != nullptr ? lv_obj_get_child(id(host_power_wake_btn), 0) : nullptr);
+          style_icon(id(host_power_dismiss_btn) != nullptr ? lv_obj_get_child(id(host_power_dismiss_btn), 0) : nullptr);
+          style_icon(id(docker_modal_start_label));
+          style_icon(id(docker_modal_stop_label));
+          style_icon(id(docker_modal_close_label));
+          style_icon(id(vms_modal_start_label));
+          style_icon(id(vms_modal_stop_label));
+          style_icon(id(vms_modal_restart_label));
+          style_icon(id(vms_modal_close_label));
+          style_icon(id(docker_row_0_name));
+          style_icon(id(docker_row_1_name));
+          style_icon(id(docker_row_2_name));
+          style_icon(id(vms_row_0_name));
+          style_icon(id(vms_row_1_name));
+          style_icon(id(vms_row_2_name));
+
+  - id: ensure_net_hist_init
+    then:
+      - lambda: |-
+          if (id(net_hist_init)) return;
+          for (int i = 0; i < 48; i++) {
+            id(net_rx_hist)[i] = 0;
+            id(net_tx_hist)[i] = 0;
+          }
+          id(net_last_rx) = 0;
+          id(net_last_tx) = 0;
+          id(net_hist_init) = true;
+
+  - id: draw_home_bg
+    then:
+      - lambda: |-
+          if (id(home_bg_canvas) == nullptr) return;
+
+          const int W = (int) lv_obj_get_width(id(home_bg_canvas));
+          const int H = (int) lv_obj_get_height(id(home_bg_canvas));
+          if (W < 4 || H < 4) return;
+
+          const int cx = W / 2;
+          const int cy = H / 2;
+          const lv_color_t bg = lv_color_make(0x05, 0x07, 0x0B);
+          const lv_color_t line_accent = lv_color_make(0x4A, 0x7A, 0xD8);
+          const lv_color_t hub_fill = lv_color_make(0x09, 0x0E, 0x16);
+          const lv_color_t hub_outer = line_accent;
+          const int r_outer = 54;
+          const int inset = 0;
+
+          lv_canvas_fill_bg(id(home_bg_canvas), bg, LV_OPA_COVER);
+
+          lv_draw_line_dsc_t line_crosshair;
+          lv_draw_line_dsc_init(&line_crosshair);
+          line_crosshair.width = 1;
+          line_crosshair.opa = LV_OPA_COVER;
+          line_crosshair.color = line_accent;
+
+          lv_point_t pts[2];
+          pts[0].x = cx; pts[0].y = inset;
+          pts[1].x = cx; pts[1].y = cy - r_outer;
+          lv_canvas_draw_line(id(home_bg_canvas), pts, 2, &line_crosshair);
+          pts[0].x = cx; pts[0].y = cy + r_outer;
+          pts[1].x = cx; pts[1].y = H - 1 - inset;
+          lv_canvas_draw_line(id(home_bg_canvas), pts, 2, &line_crosshair);
+
+          pts[0].x = inset; pts[0].y = cy;
+          pts[1].x = cx - r_outer; pts[1].y = cy;
+          lv_canvas_draw_line(id(home_bg_canvas), pts, 2, &line_crosshair);
+          pts[0].x = cx + r_outer; pts[0].y = cy;
+          pts[1].x = W - 1 - inset; pts[1].y = cy;
+          lv_canvas_draw_line(id(home_bg_canvas), pts, 2, &line_crosshair);
+
+          lv_draw_rect_dsc_t hub;
+          lv_draw_rect_dsc_init(&hub);
+          hub.bg_color = hub_fill;
+          hub.bg_opa = LV_OPA_COVER;
+          hub.border_width = 2;
+          hub.border_opa = LV_OPA_80;
+          hub.border_color = hub_outer;
+          hub.radius = r_outer;
+          lv_canvas_draw_rect(id(home_bg_canvas), cx - r_outer, cy - r_outer, r_outer * 2, r_outer * 2, &hub);
+
+          id(home_bg_drawn) = true;
+
+          // Force a repaint of launcher tiles after the canvas redraw so each quadrant
+          // goes through the same first-frame invalidation path.
+          if (id(workloads_btn) != nullptr) lv_obj_invalidate(id(workloads_btn));
+          if (id(info_btn) != nullptr) lv_obj_invalidate(id(info_btn));
+          if (id(media_btn) != nullptr) lv_obj_invalidate(id(media_btn));
+          if (id(settings_btn) != nullptr) lv_obj_invalidate(id(settings_btn));
+          if (id(workloads_btn_img) != nullptr) lv_obj_invalidate(id(workloads_btn_img));
+          if (id(info_btn_img) != nullptr) lv_obj_invalidate(id(info_btn_img));
+          if (id(media_btn_img) != nullptr) lv_obj_invalidate(id(media_btn_img));
+          if (id(settings_btn_img) != nullptr) lv_obj_invalidate(id(settings_btn_img));
+  - id: sync_docker_ui
+    then:
+      - lambda: |-
+          if (!id(docker_dirty)) return;
+          if (id(WORKLOADS)->obj == nullptr) return;
+          if (lv_scr_act() != id(WORKLOADS)->obj) return;
+
+          const std::string x = id(docker_containers_compact).state;
+          const uint32_t now = millis();
+          const uint32_t last = id(docker_last_ms);
+          const bool have_data = last != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t)(now - last) : 0U;
+          const bool stale = have_data && age_ms > 30000U;
+          const bool disabled = !id(docker_metrics_enabled);
+          const bool app_mode = id(homeassistant_mode_enabled);
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          auto maybe_reset_scroll_top = [&]() {
+            if (!id(docker_scroll_reset_pending)) return;
+            if (id(docker_rows_cont) != nullptr) {
+              lv_obj_scroll_to_y(id(docker_rows_cont), 0, LV_ANIM_OFF);
+            }
+            id(docker_scroll_reset_pending) = false;
+          };
+
+          auto set_empty_state = [&](bool show, const char *title, const char *subtitle, lv_color_t color) {
+            if (id(docker_empty_icon) != nullptr) {
+              lv_label_set_text(id(docker_empty_icon), app_mode ? "󰩦" : "󰡨");
+              lv_obj_set_style_text_color(id(docker_empty_icon), color, 0);
+              if (show) lv_obj_clear_flag(id(docker_empty_icon), LV_OBJ_FLAG_HIDDEN);
+              else lv_obj_add_flag(id(docker_empty_icon), LV_OBJ_FLAG_HIDDEN);
+            }
+            if (id(docker_empty_title) != nullptr) {
+              lv_label_set_text(id(docker_empty_title), title);
+              if (show) lv_obj_clear_flag(id(docker_empty_title), LV_OBJ_FLAG_HIDDEN);
+              else lv_obj_add_flag(id(docker_empty_title), LV_OBJ_FLAG_HIDDEN);
+            }
+            if (id(docker_empty_subtitle) != nullptr) {
+              lv_label_set_text(id(docker_empty_subtitle), subtitle);
+              if (show) lv_obj_clear_flag(id(docker_empty_subtitle), LV_OBJ_FLAG_HIDDEN);
+              else lv_obj_add_flag(id(docker_empty_subtitle), LV_OBJ_FLAG_HIDDEN);
+            }
+          };
+
+          if (id(docker_loading_label) != nullptr) {
+            if (disabled) {
+              lv_label_set_text(id(docker_loading_label), "DISABLED");
+              lv_obj_set_style_text_color(id(docker_loading_label), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+              lv_obj_clear_flag(id(docker_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (offline) {
+              lv_label_set_text(id(docker_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(docker_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(docker_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(docker_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(docker_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(docker_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(docker_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(docker_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(docker_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(docker_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(docker_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(docker_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          // Fast path: if payload is unchanged and not stale, keep current rows.
+          if (!stale && x == id(docker_prev_payload)) {
+            id(docker_dirty) = false;
+            maybe_reset_scroll_top();
+            return;
+          }
+
+          auto row_card = [&](int idx) -> lv_obj_t* {
+            if (idx == 0) return id(docker_row_0_card);
+            if (idx == 1) return id(docker_row_1_card);
+            if (idx == 2) return id(docker_row_2_card);
+            return nullptr;
+          };
+
+          auto row_icon = [&](int idx) -> lv_obj_t* {
+            if (idx == 0) return id(docker_row_0_icon);
+            if (idx == 1) return id(docker_row_1_icon);
+            if (idx == 2) return id(docker_row_2_icon);
+            return nullptr;
+          };
+
+
+          auto row_name = [&](int idx) -> lv_obj_t* {
+            if (idx == 0) return id(docker_row_0_name);
+            if (idx == 1) return id(docker_row_1_name);
+            if (idx == 2) return id(docker_row_2_name);
+            return nullptr;
+          };
+
+          auto row_state = [&](int idx) -> lv_obj_t* {
+            if (idx == 0) return id(docker_row_0_state);
+            if (idx == 1) return id(docker_row_1_state);
+            if (idx == 2) return id(docker_row_2_state);
+            return nullptr;
+          };
+
+          auto set_row_container = [&](int idx, const std::string &name) {
+            if (idx == 0) id(docker_row_0_container) = name;
+            if (idx == 1) id(docker_row_1_container) = name;
+            if (idx == 2) id(docker_row_2_container) = name;
+          };
+
+          auto set_row_running = [&](int idx, bool running) {
+            if (idx == 0) id(docker_row_0_running) = running;
+            if (idx == 1) id(docker_row_1_running) = running;
+            if (idx == 2) id(docker_row_2_running) = running;
+          };
+
+          auto clear_row = [&](int idx) {
+            lv_obj_t *card = row_card(idx);
+            lv_obj_t *icon = row_icon(idx);
+            lv_obj_t *name = row_name(idx);
+            lv_obj_t *state = row_state(idx);
+            set_row_container(idx, "");
+            set_row_running(idx, false);
+            if (card != nullptr) lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN);
+            if (icon != nullptr) lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
+            if (name != nullptr) {
+              lv_label_set_text(name, "--");
+              lv_obj_add_flag(name, LV_OBJ_FLAG_HIDDEN);
+            }
+            if (state != nullptr) {
+              lv_label_set_text(state, "--");
+              lv_obj_add_flag(state, LV_OBJ_FLAG_HIDDEN);
+            }
+          };
+
+          for (int i = 0; i < 3; i++) clear_row(i);
+
+          if (disabled) {
+            id(docker_deck_page) = 0;
+            id(docker_deck_page_count) = 1;
+            id(workload_dots_dirty) = true;
+            set_empty_state(
+                true,
+                app_mode ? "Apps disabled" : "Docker disabled",
+                app_mode ? "Enable app polling in host metrics" : "Enable Docker polling in host metrics",
+                lv_color_make(0x9C, 0xA3, 0xAF));
+            id(docker_dirty) = false;
+            maybe_reset_scroll_top();
+            return;
+          }
+
+          // Match other pages: when data is missing/stale, show a clear "No data" state.
+          if (!have_data || stale) {
+            id(docker_deck_page) = 0;
+            id(docker_deck_page_count) = 1;
+            id(workload_dots_dirty) = true;
+            if (offline) {
+              set_empty_state(
+                  true,
+                  "Host offline",
+                  app_mode ? "App telemetry is unavailable" : "Container telemetry is unavailable",
+                  lv_color_make(0xF9, 0xA8, 0xD4));
+            } else if (!have_data) {
+              set_empty_state(
+                  true,
+                  app_mode ? "Loading apps" : "Loading containers",
+                  "Waiting for host metrics",
+                  lv_color_make(0xFC, 0xD3, 0x4D));
+            } else {
+              set_empty_state(
+                  true,
+                  app_mode ? "Stale app data" : "Stale container data",
+                  "Last host update is too old",
+                  lv_color_make(0xFD, 0xBA, 0x74));
+            }
+            id(docker_dirty) = false;
+            maybe_reset_scroll_top();
+            return;
+          }
+
+          set_empty_state(false, "", "", lv_color_make(0x67, 0xE8, 0xF9));
+
+          auto set_row = [&](int idx, const std::string &name, const std::string &status_text, bool is_running) {
+            lv_obj_t *card = row_card(idx);
+            lv_obj_t *icon_lbl = row_icon(idx);
+            lv_obj_t *name_lbl = row_name(idx);
+            lv_obj_t *state_lbl = row_state(idx);
+            if (card == nullptr || icon_lbl == nullptr || name_lbl == nullptr || state_lbl == nullptr) return;
+
+            set_row_container(idx, name);
+            set_row_running(idx, is_running);
+            const std::string detail = status_text.empty() ? (is_running ? "Running" : "Stopped") : status_text;
+            const std::string display = name + "\n" + detail;
+            lv_label_set_text(name_lbl, display.c_str());
+            lv_obj_set_style_text_color(name_lbl, lv_color_make(0xFF, 0xFF, 0xFF), 0);
+            lv_obj_set_x(name_lbl, 48);
+            lv_obj_set_width(name_lbl, 194);
+            lv_obj_clear_flag(card, LV_OBJ_FLAG_HIDDEN);
+            {
+              lv_obj_clear_flag(icon_lbl, LV_OBJ_FLAG_HIDDEN);
+              lv_obj_set_style_text_color(
+                  icon_lbl,
+                  is_running ? lv_color_make(0x67, 0xE8, 0xF9) : lv_color_make(0xC0, 0x8A, 0xFF),
+                  0);
+            }
+            lv_obj_clear_flag(name_lbl, LV_OBJ_FLAG_HIDDEN);
+
+            lv_label_set_text(state_lbl, is_running ? "Running" : "Stopped");
+            lv_obj_set_style_bg_color(
+                state_lbl,
+                is_running ? lv_color_make(0x0F, 0x3A, 0x26) : lv_color_make(0x4A, 0x27, 0x10),
+                0);
+            lv_obj_set_style_border_color(
+                state_lbl,
+                is_running ? lv_color_make(0x86, 0xEF, 0xAC) : lv_color_make(0xFD, 0xBA, 0x74),
+                0);
+            lv_obj_set_style_text_color(
+                state_lbl,
+                is_running ? lv_color_make(0xDC, 0xF7, 0xE8) : lv_color_make(0xFF, 0xE7, 0xD1),
+                0);
+            lv_obj_clear_flag(state_lbl, LV_OBJ_FLAG_HIDDEN);
+          };
+
+          struct DockerItem {
+            std::string name;
+            std::string status;
+            bool running;
+          };
+          DockerItem items[32];
+          int item_count = 0;
+
+          auto to_lower = [&](std::string s) -> std::string {
+            for (size_t i = 0; i < s.size(); i++) {
+              char c = s[i];
+              if (c >= 'A' && c <= 'Z') s[i] = (char)(c - 'A' + 'a');
+            }
+            return s;
+          };
+
+          size_t start = 0;
+          while (start <= x.size()) {
+            size_t end = x.find(';', start);
+            std::string item = (end == std::string::npos) ? x.substr(start) : x.substr(start, end - start);
+            if (!item.empty()) {
+              size_t sep = item.find('|');
+              if (sep == std::string::npos) sep = item.find('=');  // backward compatibility
+              if (sep == std::string::npos) sep = item.find('/');  // HB1 compact payloads sanitize separators to '/'
+              std::string name = item.substr(0, sep);
+              std::string status = (sep == std::string::npos) ? "--" : item.substr(sep + 1);
+              if (!name.empty()) {
+                if (status.empty()) status = "--";
+                const std::string ls = to_lower(status);
+                const bool is_up = (ls.find("up") != std::string::npos) || (ls.find("running") != std::string::npos) || (ls.find("healthy") != std::string::npos);
+                if (item_count < 32) {
+                  items[item_count].name = name;
+                  items[item_count].status = status;
+                  items[item_count].running = is_up;
+                  item_count++;
+                }
+              }
+            }
+            if (end == std::string::npos) break;
+            start = end + 1;
+          }
+
+          DockerItem ordered[32];
+          int ordered_count = 0;
+          for (int i = 0; i < item_count && ordered_count < 32; i++) {
+            if (items[i].running) ordered[ordered_count++] = items[i];
+          }
+          for (int i = 0; i < item_count && ordered_count < 32; i++) {
+            if (!items[i].running) ordered[ordered_count++] = items[i];
+          }
+
+          const int available_count = std::min(ordered_count, 10);
+          const int page_count = std::max(1, (available_count + 2) / 3);
+          id(docker_deck_page_count) = page_count;
+          if (id(docker_deck_page) >= page_count) id(docker_deck_page) = page_count - 1;
+          if (id(docker_deck_page) < 0) id(docker_deck_page) = 0;
+          const int page_start = id(docker_deck_page) * 3;
+          int shown = 0;
+          for (int src = page_start; src < available_count && shown < 3; src++) {
+            set_row(shown++, ordered[src].name, ordered[src].status, ordered[src].running);
+          }
+          id(workload_dots_dirty) = true;
+
+          if (ordered_count == 0) {
+            set_empty_state(
+                true,
+                app_mode ? "No apps found" : "No containers found",
+                app_mode ? "Host reported zero apps" : "Host reported zero containers",
+                lv_color_make(0x67, 0xE8, 0xF9));
+          }
+
+          id(docker_prev_payload) = x;
+          id(docker_dirty) = false;
+          maybe_reset_scroll_top();
+
+  - id: sync_vms_ui
+    then:
+      - lambda: |-
+          if (!id(vms_dirty)) return;
+          if (id(WORKLOAD_VMS)->obj == nullptr) return;
+          if (lv_scr_act() != id(WORKLOAD_VMS)->obj) return;
+
+          const std::string x = id(vms_guests_compact).state;
+          const uint32_t now = millis();
+          const uint32_t last = id(vms_last_ms);
+          const bool have_data = last != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t)(now - last) : 0U;
+          const bool stale = have_data && age_ms > 30000U;
+          const bool disabled = !id(vms_metrics_enabled);
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          auto maybe_reset_scroll_top = [&]() {
+            if (!id(vms_scroll_reset_pending)) return;
+            if (id(vms_rows_cont) != nullptr) {
+              lv_obj_scroll_to_y(id(vms_rows_cont), 0, LV_ANIM_OFF);
+            }
+            id(vms_scroll_reset_pending) = false;
+          };
+
+          auto set_empty_state = [&](bool show, const char *title, const char *subtitle, lv_color_t color) {
+            if (id(vms_empty_icon) != nullptr) {
+              lv_obj_set_style_text_color(id(vms_empty_icon), color, 0);
+              if (show) lv_obj_clear_flag(id(vms_empty_icon), LV_OBJ_FLAG_HIDDEN);
+              else lv_obj_add_flag(id(vms_empty_icon), LV_OBJ_FLAG_HIDDEN);
+            }
+            if (id(vms_empty_title) != nullptr) {
+              lv_label_set_text(id(vms_empty_title), title);
+              if (show) lv_obj_clear_flag(id(vms_empty_title), LV_OBJ_FLAG_HIDDEN);
+              else lv_obj_add_flag(id(vms_empty_title), LV_OBJ_FLAG_HIDDEN);
+            }
+            if (id(vms_empty_subtitle) != nullptr) {
+              lv_label_set_text(id(vms_empty_subtitle), subtitle);
+              if (show) lv_obj_clear_flag(id(vms_empty_subtitle), LV_OBJ_FLAG_HIDDEN);
+              else lv_obj_add_flag(id(vms_empty_subtitle), LV_OBJ_FLAG_HIDDEN);
+            }
+          };
+
+          if (id(vms_loading_label) != nullptr) {
+            if (disabled) {
+              lv_label_set_text(id(vms_loading_label), "DISABLED");
+              lv_obj_set_style_text_color(id(vms_loading_label), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+              lv_obj_clear_flag(id(vms_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (offline) {
+              lv_label_set_text(id(vms_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(vms_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(vms_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(vms_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(vms_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(vms_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(vms_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(vms_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(vms_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(vms_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(vms_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(vms_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          if (!stale && x == id(vms_prev_payload)) {
+            id(vms_dirty) = false;
+            maybe_reset_scroll_top();
+            return;
+          }
+
+          auto row_card = [&](int idx) -> lv_obj_t* {
+            if (idx == 0) return id(vms_row_0_card);
+            if (idx == 1) return id(vms_row_1_card);
+            if (idx == 2) return id(vms_row_2_card);
+            return nullptr;
+          };
+
+          auto row_icon = [&](int idx) -> lv_obj_t* {
+            if (idx == 0) return id(vms_row_0_icon);
+            if (idx == 1) return id(vms_row_1_icon);
+            if (idx == 2) return id(vms_row_2_icon);
+            return nullptr;
+          };
+
+          auto row_name = [&](int idx) -> lv_obj_t* {
+            if (idx == 0) return id(vms_row_0_name);
+            if (idx == 1) return id(vms_row_1_name);
+            if (idx == 2) return id(vms_row_2_name);
+            return nullptr;
+          };
+
+          auto row_state = [&](int idx) -> lv_obj_t* {
+            if (idx == 0) return id(vms_row_0_state);
+            if (idx == 1) return id(vms_row_1_state);
+            if (idx == 2) return id(vms_row_2_state);
+            return nullptr;
+          };
+
+          auto clear_row = [&](int idx) {
+            lv_obj_t *card = row_card(idx);
+            lv_obj_t *icon = row_icon(idx);
+            lv_obj_t *name = row_name(idx);
+            lv_obj_t *state = row_state(idx);
+            if (card != nullptr) lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN);
+            if (icon != nullptr) lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
+            if (name != nullptr) {
+              lv_label_set_text(name, "--");
+              lv_obj_add_flag(name, LV_OBJ_FLAG_HIDDEN);
+            }
+            if (state != nullptr) {
+              lv_label_set_text(state, "--");
+              lv_obj_add_flag(state, LV_OBJ_FLAG_HIDDEN);
+            }
+          };
+
+          for (int i = 0; i < 3; i++) clear_row(i);
+
+          if (disabled) {
+            id(vms_deck_page) = 0;
+            id(vms_deck_page_count) = 1;
+            id(workload_dots_dirty) = true;
+            set_empty_state(
+                true,
+                id(homeassistant_mode_enabled) ? "Integrations disabled" : "VM polling disabled",
+                id(homeassistant_mode_enabled) ? "Enable integration polling in host metrics" : "Enable VM polling in host metrics",
+                lv_color_make(0x9C, 0xA3, 0xAF));
+            id(vms_dirty) = false;
+            maybe_reset_scroll_top();
+            return;
+          }
+
+          if (!have_data || stale) {
+            id(vms_deck_page) = 0;
+            id(vms_deck_page_count) = 1;
+            id(workload_dots_dirty) = true;
+            if (offline) {
+              set_empty_state(
+                  true,
+                  "Host offline",
+                  id(homeassistant_mode_enabled) ? "Integration telemetry is unavailable" : "Virtual machine telemetry is unavailable",
+                  lv_color_make(0xF9, 0xA8, 0xD4));
+            } else if (!have_data) {
+              set_empty_state(
+                  true,
+                  id(homeassistant_mode_enabled) ? "Loading integrations" : "Loading virtual machines",
+                  "Waiting for host metrics",
+                  lv_color_make(0xFC, 0xD3, 0x4D));
+            } else {
+              set_empty_state(
+                  true,
+                  id(homeassistant_mode_enabled) ? "Stale integration data" : "Stale VM data",
+                  "Last host update is too old",
+                  lv_color_make(0xFD, 0xBA, 0x74));
+            }
+            id(vms_dirty) = false;
+            maybe_reset_scroll_top();
+            return;
+          }
+
+          set_empty_state(false, "", "", lv_color_make(0x67, 0xE8, 0xF9));
+
+          struct VmItem {
+            std::string name;
+            std::string state_key;
+            std::string state_label;
+            int vcpus;
+            int mem_mib;
+          };
+          VmItem items[32];
+          int item_count = 0;
+
+          size_t start = 0;
+          while (start <= x.size()) {
+            size_t end = x.find(';', start);
+            std::string item = (end == std::string::npos) ? x.substr(start) : x.substr(start, end - start);
+            if (!item.empty() && item != "-") {
+              std::string parts[5];
+              size_t part_start = 0;
+              int part_idx = 0;
+              while (part_idx < 5 && part_start <= item.size()) {
+                size_t part_end = item.find('|', part_start);
+                                          if (part_end == std::string::npos) part_end = item.find('=', part_start);
+                                          if (part_end == std::string::npos) part_end = item.find('/', part_start);  // HB1 compact payloads sanitize separators to '/'
+                                          parts[part_idx++] = (part_end == std::string::npos) ? item.substr(part_start) : item.substr(part_start, part_end - part_start);
+                if (part_end == std::string::npos) break;
+                part_start = part_end + 1;
+              }
+              const std::string name = parts[0];
+              if (!name.empty()) {
+                std::string state_key = parts[1].empty() ? "stopped" : parts[1];
+                std::string state_label = parts[4];
+                if (state_label.empty()) {
+                  if (state_key == "running") state_label = "Running";
+                  else if (state_key == "paused") state_label = "Paused";
+                  else if (state_key == "stopped") state_label = "Stopped";
+                  else state_label = "Unknown";
+                }
+                const int vcpus = atoi(parts[2].c_str());
+                const int mem_mib = atoi(parts[3].c_str());
+                if (item_count < 32) {
+                  items[item_count].name = name;
+                  items[item_count].state_key = state_key;
+                  items[item_count].state_label = state_label;
+                  items[item_count].vcpus = vcpus;
+                  items[item_count].mem_mib = mem_mib;
+                  item_count++;
+                }
+              }
+            }
+            if (end == std::string::npos) break;
+            start = end + 1;
+          }
+
+          auto set_row = [&](int idx, const VmItem &it) {
+            lv_obj_t *card = row_card(idx);
+            lv_obj_t *icon_lbl = row_icon(idx);
+            lv_obj_t *name_lbl = row_name(idx);
+            lv_obj_t *state_lbl = row_state(idx);
+            if (card == nullptr || icon_lbl == nullptr || name_lbl == nullptr || state_lbl == nullptr) return;
+            char detail[64];
+            if (it.vcpus > 0 && it.mem_mib > 0) snprintf(detail, sizeof(detail), "%d vCPU / %d MiB", it.vcpus, it.mem_mib);
+            else if (it.vcpus > 0) snprintf(detail, sizeof(detail), "%d vCPU", it.vcpus);
+            else if (it.mem_mib > 0) snprintf(detail, sizeof(detail), "%d MiB", it.mem_mib);
+            else snprintf(detail, sizeof(detail), "%s", it.state_label.c_str());
+            const std::string display = it.name + "\n" + std::string(detail);
+            lv_label_set_text(name_lbl, display.c_str());
+            lv_obj_set_style_text_color(name_lbl, lv_color_make(0xFF, 0xFF, 0xFF), 0);
+            lv_obj_set_x(name_lbl, 48);
+            lv_obj_set_width(name_lbl, 194);
+            lv_obj_clear_flag(card, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(icon_lbl, LV_OBJ_FLAG_HIDDEN);
+            lv_color_t icon_color = lv_color_make(0x67, 0xE8, 0xF9);
+            if (it.state_key == "running") icon_color = lv_color_make(0x86, 0xEF, 0xAC);
+            else if (it.state_key == "paused") icon_color = lv_color_make(0xFC, 0xD3, 0x4D);
+            else if (it.state_key == "stopped") icon_color = lv_color_make(0xC0, 0x8A, 0xFF);
+            lv_obj_set_style_text_color(icon_lbl, icon_color, 0);
+            lv_obj_clear_flag(name_lbl, LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(state_lbl, it.state_label.c_str());
+            lv_color_t text_color = lv_color_make(0xD1, 0xD5, 0xDB);
+            lv_color_t bg_color = lv_color_make(0x1F, 0x29, 0x3A);
+            lv_color_t border_color = lv_color_make(0x54, 0x65, 0x7A);
+            if (it.state_key == "running") {
+              text_color = lv_color_make(0xDC, 0xF7, 0xE8);
+              bg_color = lv_color_make(0x0F, 0x3A, 0x26);
+              border_color = lv_color_make(0x86, 0xEF, 0xAC);
+            } else if (it.state_key == "paused") {
+              text_color = lv_color_make(0xFE, 0xF3, 0xC7);
+              bg_color = lv_color_make(0x4A, 0x38, 0x12);
+              border_color = lv_color_make(0xFC, 0xD3, 0x4D);
+            } else if (it.state_key == "stopped") {
+              text_color = lv_color_make(0xFF, 0xE7, 0xD1);
+              bg_color = lv_color_make(0x4A, 0x27, 0x10);
+              border_color = lv_color_make(0xFD, 0xBA, 0x74);
+            }
+            lv_obj_set_style_text_color(state_lbl, text_color, 0);
+            lv_obj_set_style_bg_color(state_lbl, bg_color, 0);
+            lv_obj_set_style_border_color(state_lbl, border_color, 0);
+            lv_obj_clear_flag(state_lbl, LV_OBJ_FLAG_HIDDEN);
+          };
+
+          VmItem ordered[32];
+          int ordered_count = 0;
+          for (int i = 0; i < item_count && ordered_count < 32; i++) {
+            if (items[i].state_key == "running") ordered[ordered_count++] = items[i];
+          }
+          for (int i = 0; i < item_count && ordered_count < 32; i++) {
+            if (items[i].state_key == "paused") ordered[ordered_count++] = items[i];
+          }
+          for (int i = 0; i < item_count && ordered_count < 32; i++) {
+            if (items[i].state_key != "running" && items[i].state_key != "paused") ordered[ordered_count++] = items[i];
+          }
+
+          const int available_count = std::min(ordered_count, 10);
+          const int page_count = std::max(1, (available_count + 2) / 3);
+          id(vms_deck_page_count) = page_count;
+          if (id(vms_deck_page) >= page_count) id(vms_deck_page) = page_count - 1;
+          if (id(vms_deck_page) < 0) id(vms_deck_page) = 0;
+          const int page_start = id(vms_deck_page) * 3;
+          int shown = 0;
+          for (int src = page_start; src < available_count && shown < 3; src++) {
+            set_row(shown++, ordered[src]);
+          }
+          id(workload_dots_dirty) = true;
+
+          if (ordered_count == 0) {
+            set_empty_state(
+                true,
+                id(homeassistant_mode_enabled) ? "No integrations" : "No virtual machines",
+                id(homeassistant_mode_enabled) ? "Home Assistant reported zero integrations" : "Libvirt reported zero guests",
+                lv_color_make(0x67, 0xE8, 0xF9));
+          }
+
+          id(vms_prev_payload) = x;
+          id(vms_dirty) = false;
+          maybe_reset_scroll_top();
+
+  - id: redraw_net_graph
+    then:
+      - lambda: |-
+          if (id(info_net_graph) == nullptr) return;
+          if (id(Info_1)->obj == nullptr) return;
+          // Only draw when the Network page is actually visible.
+          if (lv_scr_act() != id(Info_1)->obj) return;
+
+          const int W = (int) lv_obj_get_width(id(info_net_graph));
+          const int H = (int) lv_obj_get_height(id(info_net_graph));
+
+          lv_canvas_fill_bg(id(info_net_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+
+          const uint32_t now = millis();
+          const uint32_t rx_ms = id(net_rx_last_ms);
+          const uint32_t tx_ms = id(net_tx_last_ms);
+          const bool have_data = id(net_has_data) && rx_ms != 0U && tx_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t) std::max((uint32_t)(now - rx_ms), (uint32_t)(now - tx_ms)) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          const uint32_t buckets[] = {
+            2000U, 4000U, 8000U, 20000U, 40000U, 80000U,
+            200000U, 400000U, 800000U, 1000000U, 2000000U, 2500000U, 5000000U
+          };
+          auto next_bucket = [&](uint32_t v) -> uint32_t {
+            for (uint32_t b : buckets) {
+              if (v <= b) return b;
+            }
+            return buckets[(sizeof(buckets) / sizeof(buckets[0])) - 1];
+          };
+          auto format_scale = [&](uint32_t kbps) -> std::string {
+            char buf[24];
+            const float MBps = kbps / 8000.0f;
+            if (MBps >= 1000.0f) {
+              const float GBps = MBps / 1000.0f;
+              if (fabsf(GBps - roundf(GBps)) < 0.05f) snprintf(buf, sizeof(buf), "%.0f GB/s", roundf(GBps));
+              else snprintf(buf, sizeof(buf), "%.1f GB/s", GBps);
+            } else {
+              if (MBps >= 100.0f || fabsf(MBps - roundf(MBps)) < 0.05f) snprintf(buf, sizeof(buf), "%.0f MB/s", roundf(MBps));
+              else if (MBps >= 10.0f) snprintf(buf, sizeof(buf), "%.1f MB/s", MBps);
+              else snprintf(buf, sizeof(buf), "%.2f MB/s", MBps);
+            }
+            return std::string(buf);
+          };
+
+          uint32_t peak = 0U;
+          if (have_data) {
+            for (int i = 0; i < 48; i++) {
+              peak = std::max(peak, id(net_rx_hist)[i]);
+              peak = std::max(peak, id(net_tx_hist)[i]);
+            }
+            peak = std::max(peak, (uint32_t) (std::max(0.0f, id(net_rx_kbps_last)) + 0.5f));
+            peak = std::max(peak, (uint32_t) (std::max(0.0f, id(net_tx_kbps_last)) + 0.5f));
+          }
+          const uint32_t target_peak = peak == 0U ? 1U : peak;
+          const uint32_t target_maxv = next_bucket(target_peak);
+          uint32_t maxv = id(net_scale_kbps);
+          if (maxv < buckets[0] || maxv > buckets[(sizeof(buckets) / sizeof(buckets[0])) - 1]) {
+            maxv = buckets[2];
+          }
+          if (have_data) {
+            if (target_maxv > maxv) {
+              maxv = target_maxv;
+              id(net_scale_kbps) = maxv;
+              id(net_scale_last_adjust_ms) = now;
+            } else if (target_maxv < maxv) {
+              const bool shrink_ok =
+                  peak <= (uint32_t) ((float) maxv * 0.45f) &&
+                  (id(net_scale_last_adjust_ms) == 0U ||
+                   (uint32_t) (now - id(net_scale_last_adjust_ms)) > 30000U);
+              if (shrink_ok) {
+                maxv = target_maxv;
+                id(net_scale_kbps) = maxv;
+                id(net_scale_last_adjust_ms) = now;
+              }
+            }
+          }
+          if (id(info_net_scale_label) != nullptr) {
+            if (!have_data) {
+              lv_obj_add_flag(id(info_net_scale_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              const std::string scale_text = format_scale(maxv);
+              lv_label_set_text(id(info_net_scale_label), scale_text.c_str());
+              lv_obj_clear_flag(id(info_net_scale_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          // Unified status badge.
+          if (id(info_net_loading_label) != nullptr) {
+            if (offline) {
+              lv_label_set_text(id(info_net_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(info_net_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(info_net_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(info_net_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(info_net_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(info_net_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(info_net_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(info_net_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(info_net_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(info_net_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(info_net_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(info_net_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          // Values + subtle stale fade.
+          if (id(info_net_rx_value) != nullptr) {
+            lv_obj_set_style_text_color(id(info_net_rx_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xE0, 0xF2, 0xFE), 0);
+            if (have_data && !stale) {
+              const float kbps = id(net_rx_kbps_last);
+              const float MBps = kbps / 8000.0f;  // kbps (kilobits/s) -> MB/s (megabytes/s)
+              char buf[24];
+              if (MBps < 10.0f) snprintf(buf, sizeof(buf), "%.2f", MBps);
+              else if (MBps < 100.0f) snprintf(buf, sizeof(buf), "%.1f", MBps);
+              else snprintf(buf, sizeof(buf), "%.0f", MBps);
+              lv_label_set_text(id(info_net_rx_value), buf);
+            } else if (!have_data) {
+              lv_label_set_text(id(info_net_rx_value), "--");
+            }
+          }
+
+          if (id(info_net_tx_value) != nullptr) {
+            lv_obj_set_style_text_color(id(info_net_tx_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xF3, 0xE8, 0xFF), 0);
+            if (have_data && !stale) {
+              const float kbps = id(net_tx_kbps_last);
+              const float MBps = kbps / 8000.0f;
+              char buf[24];
+              if (MBps < 10.0f) snprintf(buf, sizeof(buf), "%.2f", MBps);
+              else if (MBps < 100.0f) snprintf(buf, sizeof(buf), "%.1f", MBps);
+              else snprintf(buf, sizeof(buf), "%.0f", MBps);
+              lv_label_set_text(id(info_net_tx_value), buf);
+            } else if (!have_data) {
+              lv_label_set_text(id(info_net_tx_value), "--");
+            }
+          }
+
+          if (!have_data) {
+            id(net_redraw_pending) = false;
+            return;
+          }
+
+          // UNAS-style throughput chart: dual line + filled area under each line.
+          // Keep this cheap: 1px vertical fills + line segments (runs at 1Hz).
+          const int srcN = 48;
+          const int base_y = H - 1;
+
+          auto sample_to_y = [&](uint32_t v) -> int {
+            // Scale (kbps) to pixel height.
+            const int h = std::max(1, H - 2);
+            int y = base_y - (int)(((uint64_t)v * (uint64_t)h) / (uint64_t)maxv);
+            if (y < 0) y = 0;
+            if (y > base_y) y = base_y;
+            return y;
+          };
+
+          auto interp_at_x = [&](const std::array<uint32_t, 48> &arr, int x) -> uint32_t {
+            if (W <= 1) return arr[srcN - 1];
+            const int denom = W - 1;
+            const int n = x * (srcN - 1);
+            const int i0 = n / denom;
+            const int frac = n - i0 * denom;  // 0..denom-1
+            const int i1 = (i0 < (srcN - 1)) ? (i0 + 1) : i0;
+            const int64_t v0 = (int64_t)arr[i0];
+            const int64_t v1 = (int64_t)arr[i1];
+            int64_t v = v0 + ((v1 - v0) * (int64_t)frac) / (int64_t)denom;
+            if (v < 0) v = 0;
+            if (v > 0xFFFFFFFFLL) v = 0xFFFFFFFFLL;
+            return (uint32_t)v;
+          };
+
+          // Subtle grid (2 horizontal guides + baseline).
+          lv_draw_line_dsc_t grid;
+          lv_draw_line_dsc_init(&grid);
+          grid.width = 1;
+          grid.opa = LV_OPA_60;
+          grid.color = lv_color_make(0x00, 0x15, 0x44);  // darker than page bg
+          lv_point_t g1, g2;
+          lv_point_t pts2[2];
+          for (int k = 1; k <= 2; k++) {
+            const int y = (H * k) / 3;
+            g1.x = 0; g1.y = y;
+            g2.x = W - 1; g2.y = y;
+            pts2[0] = g1;
+            pts2[1] = g2;
+            lv_canvas_draw_line(id(info_net_graph), pts2, 2, &grid);
+          }
+          grid.opa = LV_OPA_90;
+          g1.x = 0; g1.y = base_y;
+          g2.x = W - 1; g2.y = base_y;
+          pts2[0] = g1;
+          pts2[1] = g2;
+          lv_canvas_draw_line(id(info_net_graph), pts2, 2, &grid);
+
+          // RX: cyan
+          lv_draw_line_dsc_t rx_fill;
+          lv_draw_line_dsc_init(&rx_fill);
+          rx_fill.width = 1;
+          rx_fill.opa = LV_OPA_50;
+          rx_fill.color = lv_color_make(0x38, 0xBD, 0xF8);
+
+          lv_draw_line_dsc_t rx_line;
+          lv_draw_line_dsc_init(&rx_line);
+          rx_line.width = 2;
+          rx_line.opa = LV_OPA_COVER;
+          rx_line.color = lv_color_make(0x38, 0xBD, 0xF8);
+          rx_line.round_start = 1;
+          rx_line.round_end = 1;
+
+          // TX: purple
+          lv_draw_line_dsc_t tx_fill;
+          lv_draw_line_dsc_init(&tx_fill);
+          tx_fill.width = 1;
+          tx_fill.opa = LV_OPA_40;
+          tx_fill.color = lv_color_make(0xA8, 0x55, 0xF7);
+
+          lv_draw_line_dsc_t tx_line;
+          lv_draw_line_dsc_init(&tx_line);
+          tx_line.width = 2;
+          tx_line.opa = LV_OPA_COVER;
+          tx_line.color = lv_color_make(0xA8, 0x55, 0xF7);
+          tx_line.round_start = 1;
+          tx_line.round_end = 1;
+
+          // Filled areas (drawn first).
+          for (int x = 0; x < W; x++) {
+            const uint32_t rxv = interp_at_x(id(net_rx_hist), x);
+            const uint32_t txv = interp_at_x(id(net_tx_hist), x);
+            const int ry = sample_to_y(rxv);
+            const int ty = sample_to_y(txv);
+
+            lv_point_t a1, a2;
+            a1.x = x; a1.y = ry;
+            a2.x = x; a2.y = base_y;
+            if (ry < base_y) {
+              pts2[0] = a1;
+              pts2[1] = a2;
+              lv_canvas_draw_line(id(info_net_graph), pts2, 2, &rx_fill);
+            }
+
+            a1.y = ty;
+            if (ty < base_y) {
+              pts2[0] = a1;
+              pts2[1] = a2;
+              lv_canvas_draw_line(id(info_net_graph), pts2, 2, &tx_fill);
+            }
+          }
+
+          // Lines on top (every 2px to keep draw cost down).
+          lv_point_t prx, ptx, cur;
+          prx.x = 0; prx.y = sample_to_y(interp_at_x(id(net_rx_hist), 0));
+          ptx.x = 0; ptx.y = sample_to_y(interp_at_x(id(net_tx_hist), 0));
+          for (int x = 2; x < W; x += 2) {
+            cur.x = x;
+            cur.y = sample_to_y(interp_at_x(id(net_rx_hist), x));
+            pts2[0] = prx;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(info_net_graph), pts2, 2, &rx_line);
+            prx = cur;
+
+            cur.y = sample_to_y(interp_at_x(id(net_tx_hist), x));
+            pts2[0] = ptx;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(info_net_graph), pts2, 2, &tx_line);
+            ptx = cur;
+          }
+
+          // Endpoint markers (NOW).
+          lv_draw_rect_dsc_t dot;
+          lv_draw_rect_dsc_init(&dot);
+          dot.radius = 6;
+          dot.bg_opa = LV_OPA_COVER;
+          dot.border_width = 2;
+          dot.border_opa = LV_OPA_COVER;
+
+          const int endx = std::max(0, W - 5);
+          const int rx_endy = sample_to_y(interp_at_x(id(net_rx_hist), endx));
+          const int tx_endy = sample_to_y(interp_at_x(id(net_tx_hist), endx));
+
+          dot.bg_color = lv_color_make(0x38, 0xBD, 0xF8);
+          dot.border_color = lv_color_make(0xE0, 0xF2, 0xFE);
+          lv_canvas_draw_rect(id(info_net_graph), endx - 4, rx_endy - 4, 9, 9, &dot);
+
+          dot.bg_color = lv_color_make(0xA8, 0x55, 0xF7);
+          dot.border_color = lv_color_make(0xF3, 0xE8, 0xFF);
+          lv_canvas_draw_rect(id(info_net_graph), endx - 4, tx_endy - 4, 9, 9, &dot);
+
+          id(net_redraw_pending) = false;
+
+  - id: redraw_sys_graph
+    then:
+      - lambda: |-
+          if (id(sys_graph) == nullptr) return;
+          if (id(Info_2)->obj == nullptr) return;
+          // Only draw when the System subpage is actually visible.
+          if (lv_scr_act() != id(Info_2)->obj) return;
+
+          const int W = (int) lv_obj_get_width(id(sys_graph));
+          const int H = (int) lv_obj_get_height(id(sys_graph));
+          if (W <= 2 || H <= 2) return;
+
+          lv_canvas_fill_bg(id(sys_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+
+          const uint32_t now = millis();
+          const uint32_t cpu_ms = id(sys_cpu_last_ms);
+          const uint32_t mem_ms = id(sys_mem_last_ms);
+          const bool have_data = id(sys_has_data) && id(sys_hist_init) && cpu_ms != 0U && mem_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t) std::max((uint32_t)(now - cpu_ms), (uint32_t)(now - mem_ms)) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          // Update headline numbers.
+          if (id(sys_cpu_value) != nullptr) {
+            float v = id(sys_cpu_pct_last);
+            if (isnan(v)) v = 0.0f;
+            if (v < 0.0f) v = 0.0f;
+            if (v > 100.0f) v = 100.0f;
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%.0f", v);
+            lv_label_set_text(id(sys_cpu_value), buf);
+            lv_obj_set_style_text_color(id(sys_cpu_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xE0, 0xF2, 0xFE), 0);
+          }
+
+          if (id(sys_mem_value) != nullptr) {
+            float v = id(sys_mem_pct_last);
+            if (isnan(v)) v = 0.0f;
+            if (v < 0.0f) v = 0.0f;
+            if (v > 100.0f) v = 100.0f;
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%.0f", v);
+            lv_label_set_text(id(sys_mem_value), buf);
+            lv_obj_set_style_text_color(id(sys_mem_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xF3, 0xE8, 0xFF), 0);
+          }
+
+          // Unified status badge.
+          if (id(sys_loading_label) != nullptr) {
+            if (offline) {
+              lv_label_set_text(id(sys_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(sys_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(sys_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(sys_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(sys_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(sys_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(sys_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(sys_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(sys_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(sys_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(sys_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(sys_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          if (!have_data) {
+            id(sys_redraw_pending) = false;
+            return;
+          }
+
+          // Fixed scale: 0..100.0% stored as 0..1000 (tenths).
+          const uint32_t maxv = 1000U;
+          const int base_y = H - 1;
+          lv_point_t pts2[2];
+
+          // Subtle grid (2 horizontal guides + baseline), like the Network graph.
+          lv_draw_line_dsc_t grid;
+          lv_draw_line_dsc_init(&grid);
+          grid.width = 1;
+          grid.opa = LV_OPA_60;
+          grid.color = lv_color_make(0x00, 0x15, 0x44);
+          lv_point_t g1, g2;
+          for (int k = 1; k <= 2; k++) {
+            const int y = (H * k) / 3;
+            g1.x = 0; g1.y = y;
+            g2.x = W - 1; g2.y = y;
+            pts2[0] = g1;
+            pts2[1] = g2;
+            lv_canvas_draw_line(id(sys_graph), pts2, 2, &grid);
+          }
+          grid.opa = LV_OPA_90;
+          g1.x = 0; g1.y = base_y;
+          g2.x = W - 1; g2.y = base_y;
+          pts2[0] = g1;
+          pts2[1] = g2;
+          lv_canvas_draw_line(id(sys_graph), pts2, 2, &grid);
+
+          if (!have_data || stale) return;
+
+          auto sample_to_y = [&](uint32_t v) -> int {
+            const int h = std::max(1, H - 2);
+            if (v > maxv) v = maxv;
+            int y = base_y - (int)(((uint64_t)v * (uint64_t)h) / (uint64_t)maxv);
+            if (y < 0) y = 0;
+            if (y > base_y) y = base_y;
+            return y;
+          };
+
+          auto interp_at_x = [&](const std::array<uint16_t, 48> &arr, int x) -> uint32_t {
+            const int srcN = 48;
+            if (W <= 1) return (uint32_t)arr[srcN - 1];
+            const int denom = W - 1;
+            const int n = x * (srcN - 1);
+            const int i0 = n / denom;
+            const int frac = n - i0 * denom;
+            const int i1 = (i0 < (srcN - 1)) ? (i0 + 1) : i0;
+            const int32_t v0 = (int32_t)arr[i0];
+            const int32_t v1 = (int32_t)arr[i1];
+            int32_t v = v0 + ((v1 - v0) * frac) / denom;
+            if (v < 0) v = 0;
+            return (uint32_t)v;
+          };
+
+          // CPU: cyan
+          lv_draw_line_dsc_t cpu_fill;
+          lv_draw_line_dsc_init(&cpu_fill);
+          cpu_fill.width = 1;
+          cpu_fill.opa = LV_OPA_50;
+          cpu_fill.color = lv_color_make(0x38, 0xBD, 0xF8);
+
+          lv_draw_line_dsc_t cpu_line;
+          lv_draw_line_dsc_init(&cpu_line);
+          cpu_line.width = 2;
+          cpu_line.opa = LV_OPA_COVER;
+          cpu_line.color = lv_color_make(0x38, 0xBD, 0xF8);
+          cpu_line.round_start = 1;
+          cpu_line.round_end = 1;
+
+          // MEM: purple
+          lv_draw_line_dsc_t mem_fill;
+          lv_draw_line_dsc_init(&mem_fill);
+          mem_fill.width = 1;
+          mem_fill.opa = LV_OPA_40;
+          mem_fill.color = lv_color_make(0xA8, 0x55, 0xF7);
+
+          lv_draw_line_dsc_t mem_line;
+          lv_draw_line_dsc_init(&mem_line);
+          mem_line.width = 2;
+          mem_line.opa = LV_OPA_COVER;
+          mem_line.color = lv_color_make(0xA8, 0x55, 0xF7);
+          mem_line.round_start = 1;
+          mem_line.round_end = 1;
+
+          // Filled areas.
+          for (int x = 0; x < W; x++) {
+            const uint32_t cv = interp_at_x(id(sys_cpu_hist), x);
+            const uint32_t mv = interp_at_x(id(sys_mem_hist), x);
+            const int cy = sample_to_y(cv);
+            const int my = sample_to_y(mv);
+
+            pts2[0].x = x; pts2[0].y = cy;
+            pts2[1].x = x; pts2[1].y = base_y;
+            if (cy < base_y) lv_canvas_draw_line(id(sys_graph), pts2, 2, &cpu_fill);
+
+            pts2[0].y = my;
+            if (my < base_y) lv_canvas_draw_line(id(sys_graph), pts2, 2, &mem_fill);
+          }
+
+          // Lines (every 2px).
+          lv_point_t p_cpu, p_mem, cur;
+          p_cpu.x = 0; p_cpu.y = sample_to_y(interp_at_x(id(sys_cpu_hist), 0));
+          p_mem.x = 0; p_mem.y = sample_to_y(interp_at_x(id(sys_mem_hist), 0));
+          for (int x = 2; x < W; x += 2) {
+            cur.x = x;
+            cur.y = sample_to_y(interp_at_x(id(sys_cpu_hist), x));
+            pts2[0] = p_cpu;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(sys_graph), pts2, 2, &cpu_line);
+            p_cpu = cur;
+
+            cur.y = sample_to_y(interp_at_x(id(sys_mem_hist), x));
+            pts2[0] = p_mem;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(sys_graph), pts2, 2, &mem_line);
+            p_mem = cur;
+          }
+
+          // Endpoint markers.
+          lv_draw_rect_dsc_t dot;
+          lv_draw_rect_dsc_init(&dot);
+          dot.radius = 6;
+          dot.bg_opa = LV_OPA_COVER;
+          dot.border_width = 2;
+          dot.border_opa = LV_OPA_COVER;
+
+          const int endx = std::max(0, W - 5);
+          const int cpu_endy = sample_to_y(interp_at_x(id(sys_cpu_hist), endx));
+          const int mem_endy = sample_to_y(interp_at_x(id(sys_mem_hist), endx));
+
+          dot.bg_color = lv_color_make(0x38, 0xBD, 0xF8);
+          dot.border_color = lv_color_make(0xE0, 0xF2, 0xFE);
+          lv_canvas_draw_rect(id(sys_graph), endx - 4, cpu_endy - 4, 9, 9, &dot);
+
+          dot.bg_color = lv_color_make(0xA8, 0x55, 0xF7);
+          dot.border_color = lv_color_make(0xF3, 0xE8, 0xFF);
+          lv_canvas_draw_rect(id(sys_graph), endx - 4, mem_endy - 4, 9, 9, &dot);
+
+          id(sys_redraw_pending) = false;
+
+  - id: redraw_cpu_temp_graph
+    then:
+      - lambda: |-
+          if (id(cpu_temp_graph) == nullptr) return;
+          if (id(Info_3)->obj == nullptr) return;
+          // Only draw when the CPU Temp subpage is actually visible.
+          if (lv_scr_act() != id(Info_3)->obj) return;
+
+          const int W = (int) lv_obj_get_width(id(cpu_temp_graph));
+          const int H = (int) lv_obj_get_height(id(cpu_temp_graph));
+          if (W <= 2 || H <= 2) return;
+
+          lv_canvas_fill_bg(id(cpu_temp_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+
+          const uint32_t now = millis();
+          const uint32_t t_ms = id(cpu_temp_last_ms);
+          const bool have_data = id(temp_has_data) && id(temp_hist_init) && t_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t)(now - t_ms) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool unavailable = !id(cpu_temp_metric_available);
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          // Update headline number.
+          if (id(cpu_temp_value) != nullptr) {
+            if (unavailable) {
+              lv_label_set_text(id(cpu_temp_value), "--");
+              lv_obj_set_style_text_color(id(cpu_temp_value), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else {
+              float v = id(cpu_temp_c_last);
+              if (isnan(v)) v = 0.0f;
+              if (v < 0.0f) v = 0.0f;
+              if (v > 100.0f) v = 100.0f;
+              char buf[16];
+              snprintf(buf, sizeof(buf), "%.0f", v);
+              lv_label_set_text(id(cpu_temp_value), buf);
+              lv_obj_set_style_text_color(id(cpu_temp_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xE0, 0xF2, 0xFE), 0);
+            }
+          }
+
+          if (id(cpu_temp_loading_label) != nullptr) {
+            if (unavailable) {
+              lv_label_set_text(id(cpu_temp_loading_label), "UNAVAILABLE");
+              lv_obj_set_style_text_color(id(cpu_temp_loading_label), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+              lv_obj_clear_flag(id(cpu_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (offline) {
+              lv_label_set_text(id(cpu_temp_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(cpu_temp_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(cpu_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(cpu_temp_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(cpu_temp_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(cpu_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(cpu_temp_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(cpu_temp_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(cpu_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(cpu_temp_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(cpu_temp_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(cpu_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          if (unavailable || !have_data) {
+            id(temp_redraw_pending) = false;
+            return;
+          }
+
+          // Fixed scale: 0..100.0°C stored as 0..1000 (tenths).
+          const uint32_t maxv = 1000U;
+          const int base_y = H - 1;
+          lv_point_t pts2[2];
+
+          // Subtle grid (2 horizontal guides + baseline), like the Network graph.
+          lv_draw_line_dsc_t grid;
+          lv_draw_line_dsc_init(&grid);
+          grid.width = 1;
+          grid.opa = LV_OPA_60;
+          grid.color = lv_color_make(0x00, 0x15, 0x44);
+          lv_point_t g1, g2;
+          for (int k = 1; k <= 2; k++) {
+            const int y = (H * k) / 3;
+            g1.x = 0; g1.y = y;
+            g2.x = W - 1; g2.y = y;
+            pts2[0] = g1;
+            pts2[1] = g2;
+            lv_canvas_draw_line(id(cpu_temp_graph), pts2, 2, &grid);
+          }
+          grid.opa = LV_OPA_90;
+          g1.x = 0; g1.y = base_y;
+          g2.x = W - 1; g2.y = base_y;
+          pts2[0] = g1;
+          pts2[1] = g2;
+          lv_canvas_draw_line(id(cpu_temp_graph), pts2, 2, &grid);
+
+          if (stale) return;
+
+          auto sample_to_y = [&](uint32_t v) -> int {
+            const int h = std::max(1, H - 2);
+            if (v > maxv) v = maxv;
+            int y = base_y - (int)(((uint64_t)v * (uint64_t)h) / (uint64_t)maxv);
+            if (y < 0) y = 0;
+            if (y > base_y) y = base_y;
+            return y;
+          };
+
+          auto interp_at_x = [&](const std::array<uint16_t, 48> &arr, int x) -> uint32_t {
+            const int srcN = 48;
+            if (W <= 1) return (uint32_t)arr[srcN - 1];
+            const int denom = W - 1;
+            const int n = x * (srcN - 1);
+            const int i0 = n / denom;
+            const int frac = n - i0 * denom;
+            const int i1 = (i0 < (srcN - 1)) ? (i0 + 1) : i0;
+            const int32_t v0 = (int32_t)arr[i0];
+            const int32_t v1 = (int32_t)arr[i1];
+            int32_t v = v0 + ((v1 - v0) * frac) / denom;
+            if (v < 0) v = 0;
+            return (uint32_t)v;
+          };
+
+          // Single series: network-cyan.
+          lv_draw_line_dsc_t t_fill;
+          lv_draw_line_dsc_init(&t_fill);
+          t_fill.width = 1;
+          t_fill.opa = LV_OPA_50;
+          t_fill.color = lv_color_make(0x38, 0xBD, 0xF8);
+
+          lv_draw_line_dsc_t t_line;
+          lv_draw_line_dsc_init(&t_line);
+          t_line.width = 2;
+          t_line.opa = LV_OPA_COVER;
+          t_line.color = lv_color_make(0x38, 0xBD, 0xF8);
+          t_line.round_start = 1;
+          t_line.round_end = 1;
+
+          // Filled area.
+          for (int x = 0; x < W; x++) {
+            const uint32_t tv = interp_at_x(id(cpu_temp_hist), x);
+            const int ty = sample_to_y(tv);
+            pts2[0].x = x; pts2[0].y = ty;
+            pts2[1].x = x; pts2[1].y = base_y;
+            if (ty < base_y) lv_canvas_draw_line(id(cpu_temp_graph), pts2, 2, &t_fill);
+          }
+
+          // Line (every 2px).
+          lv_point_t pt, cur;
+          pt.x = 0; pt.y = sample_to_y(interp_at_x(id(cpu_temp_hist), 0));
+          for (int x = 2; x < W; x += 2) {
+            cur.x = x;
+            cur.y = sample_to_y(interp_at_x(id(cpu_temp_hist), x));
+            pts2[0] = pt;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(cpu_temp_graph), pts2, 2, &t_line);
+            pt = cur;
+          }
+
+          // Endpoint marker.
+          lv_draw_rect_dsc_t dot;
+          lv_draw_rect_dsc_init(&dot);
+          dot.radius = 6;
+          dot.bg_opa = LV_OPA_COVER;
+          dot.border_width = 2;
+          dot.border_opa = LV_OPA_COVER;
+          dot.bg_color = lv_color_make(0x38, 0xBD, 0xF8);
+          dot.border_color = lv_color_make(0xE0, 0xF2, 0xFE);
+
+          const int endx = std::max(0, W - 5);
+          const int endy = sample_to_y(interp_at_x(id(cpu_temp_hist), endx));
+          lv_canvas_draw_rect(id(cpu_temp_graph), endx - 4, endy - 4, 9, 9, &dot);
+
+          id(temp_redraw_pending) = false;
+
+  - id: redraw_disk_usage_graph
+    then:
+      - lambda: |-
+          if (id(disk_usage_graph) == nullptr) return;
+          if (id(Info_5)->obj == nullptr) return;
+          // Only draw when the disk_usage subpage is actually visible.
+          if (lv_scr_act() != id(Info_5)->obj) return;
+
+          const int W = (int) lv_obj_get_width(id(disk_usage_graph));
+          const int H = (int) lv_obj_get_height(id(disk_usage_graph));
+          if (W <= 2 || H <= 2) return;
+
+          lv_canvas_fill_bg(id(disk_usage_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+
+          const uint32_t now = millis();
+          const uint32_t t_ms = id(disk_usage_last_ms);
+          const bool have_data = id(disk_usage_has_data) && id(disk_usage_hist_init) && t_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t)(now - t_ms) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          // Update headline number.
+          if (id(disk_usage_value) != nullptr) {
+            float v = id(disk_usage_pct_last);
+            if (isnan(v)) v = 0.0f;
+            if (v < 0.0f) v = 0.0f;
+            if (v > 100.0f) v = 100.0f;
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%.0f", v);
+            lv_label_set_text(id(disk_usage_value), buf);
+            lv_obj_set_style_text_color(id(disk_usage_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xE0, 0xF2, 0xFE), 0);
+          }
+
+          if (id(disk_usage_loading_label) != nullptr) {
+            if (offline) {
+              lv_label_set_text(id(disk_usage_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(disk_usage_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(disk_usage_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(disk_usage_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(disk_usage_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(disk_usage_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(disk_usage_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(disk_usage_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(disk_usage_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(disk_usage_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(disk_usage_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(disk_usage_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          if (!have_data) {
+            id(disk_usage_redraw_pending) = false;
+            return;
+          }
+
+          // Fixed scale: 0..100.0% stored as 0..1000 (tenths).
+          const uint32_t maxv = 1000U;
+          const int base_y = H - 1;
+          lv_point_t pts2[2];
+
+          // Subtle grid (2 horizontal guides + baseline), like the Network graph.
+          lv_draw_line_dsc_t grid;
+          lv_draw_line_dsc_init(&grid);
+          grid.width = 1;
+          grid.opa = LV_OPA_60;
+          grid.color = lv_color_make(0x00, 0x15, 0x44);
+          lv_point_t g1, g2;
+          for (int k = 1; k <= 2; k++) {
+            const int y = (H * k) / 3;
+            g1.x = 0; g1.y = y;
+            g2.x = W - 1; g2.y = y;
+            pts2[0] = g1;
+            pts2[1] = g2;
+            lv_canvas_draw_line(id(disk_usage_graph), pts2, 2, &grid);
+          }
+          grid.opa = LV_OPA_90;
+          g1.x = 0; g1.y = base_y;
+          g2.x = W - 1; g2.y = base_y;
+          pts2[0] = g1;
+          pts2[1] = g2;
+          lv_canvas_draw_line(id(disk_usage_graph), pts2, 2, &grid);
+
+          if (stale) return;
+
+          auto sample_to_y = [&](uint32_t v) -> int {
+            const int h = std::max(1, H - 2);
+            if (v > maxv) v = maxv;
+            int y = base_y - (int)(((uint64_t)v * (uint64_t)h) / (uint64_t)maxv);
+            if (y < 0) y = 0;
+            if (y > base_y) y = base_y;
+            return y;
+          };
+
+          auto interp_at_x = [&](const std::array<uint16_t, 48> &arr, int x) -> uint32_t {
+            const int srcN = 48;
+            if (W <= 1) return (uint32_t)arr[srcN - 1];
+            const int denom = W - 1;
+            const int n = x * (srcN - 1);
+            const int i0 = n / denom;
+            const int frac = n - i0 * denom;
+            const int i1 = (i0 < (srcN - 1)) ? (i0 + 1) : i0;
+            const int32_t v0 = (int32_t)arr[i0];
+            const int32_t v1 = (int32_t)arr[i1];
+            int32_t v = v0 + ((v1 - v0) * frac) / denom;
+            if (v < 0) v = 0;
+            return (uint32_t)v;
+          };
+
+          // Single series: network-cyan.
+          lv_draw_line_dsc_t t_fill;
+          lv_draw_line_dsc_init(&t_fill);
+          t_fill.width = 1;
+          t_fill.opa = LV_OPA_50;
+          t_fill.color = lv_color_make(0x38, 0xBD, 0xF8);
+
+          lv_draw_line_dsc_t t_line;
+          lv_draw_line_dsc_init(&t_line);
+          t_line.width = 2;
+          t_line.opa = LV_OPA_COVER;
+          t_line.color = lv_color_make(0x38, 0xBD, 0xF8);
+          t_line.round_start = 1;
+          t_line.round_end = 1;
+
+          // Filled area.
+          for (int x = 0; x < W; x++) {
+            const uint32_t tv = interp_at_x(id(disk_usage_hist), x);
+            const int ty = sample_to_y(tv);
+            pts2[0].x = x; pts2[0].y = ty;
+            pts2[1].x = x; pts2[1].y = base_y;
+            if (ty < base_y) lv_canvas_draw_line(id(disk_usage_graph), pts2, 2, &t_fill);
+          }
+
+          // Line (every 2px).
+          lv_point_t pt, cur;
+          pt.x = 0; pt.y = sample_to_y(interp_at_x(id(disk_usage_hist), 0));
+          for (int x = 2; x < W; x += 2) {
+            cur.x = x;
+            cur.y = sample_to_y(interp_at_x(id(disk_usage_hist), x));
+            pts2[0] = pt;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(disk_usage_graph), pts2, 2, &t_line);
+            pt = cur;
+          }
+
+          // Endpoint marker.
+          lv_draw_rect_dsc_t dot;
+          lv_draw_rect_dsc_init(&dot);
+          dot.radius = 6;
+          dot.bg_opa = LV_OPA_COVER;
+          dot.border_width = 2;
+          dot.border_opa = LV_OPA_COVER;
+          dot.bg_color = lv_color_make(0x38, 0xBD, 0xF8);
+          dot.border_color = lv_color_make(0xE0, 0xF2, 0xFE);
+
+          const int endx = std::max(0, W - 5);
+          const int endy = sample_to_y(interp_at_x(id(disk_usage_hist), endx));
+          lv_canvas_draw_rect(id(disk_usage_graph), endx - 4, endy - 4, 9, 9, &dot);
+
+          id(disk_usage_redraw_pending) = false;
+
+
+  - id: redraw_disk_temp_graph
+    then:
+      - lambda: |-
+          if (id(disk_temp_graph) == nullptr) return;
+          if (id(Info_4)->obj == nullptr) return;
+          // Only draw when the Disk Temp subpage is actually visible.
+          if (lv_scr_act() != id(Info_4)->obj) return;
+
+          const int W = (int) lv_obj_get_width(id(disk_temp_graph));
+          const int H = (int) lv_obj_get_height(id(disk_temp_graph));
+          if (W <= 2 || H <= 2) return;
+
+          lv_canvas_fill_bg(id(disk_temp_graph), lv_color_make(0x2D, 0x58, 0xBC), LV_OPA_COVER);
+
+          const uint32_t now = millis();
+          const uint32_t t_ms = id(disk_temp_last_ms);
+          const bool have_data = id(disk_temp_has_data) && id(disk_temp_hist_init) && t_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t)(now - t_ms) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool unavailable = !id(disk_temp_metric_available);
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          // Update headline number.
+          if (id(disk_temp_value) != nullptr) {
+            if (unavailable) {
+              lv_label_set_text(id(disk_temp_value), "--");
+              lv_obj_set_style_text_color(id(disk_temp_value), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+            } else {
+              float v = id(disk_temp_c_last);
+              if (isnan(v)) v = 0.0f;
+              if (v < 0.0f) v = 0.0f;
+              if (v > 100.0f) v = 100.0f;
+              char buf[16];
+              snprintf(buf, sizeof(buf), "%.0f", v);
+              lv_label_set_text(id(disk_temp_value), buf);
+              lv_obj_set_style_text_color(id(disk_temp_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xF3, 0xE8, 0xFF), 0);
+            }
+          }
+
+          if (id(disk_temp_loading_label) != nullptr) {
+            if (unavailable) {
+              lv_label_set_text(id(disk_temp_loading_label), "UNAVAILABLE");
+              lv_obj_set_style_text_color(id(disk_temp_loading_label), lv_color_make(0x9C, 0xA3, 0xAF), 0);
+              lv_obj_clear_flag(id(disk_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (offline) {
+              lv_label_set_text(id(disk_temp_loading_label), "OFFLINE");
+              lv_obj_set_style_text_color(id(disk_temp_loading_label), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(disk_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(disk_temp_loading_label), "LOADING");
+              lv_obj_set_style_text_color(id(disk_temp_loading_label), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(disk_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(disk_temp_loading_label), "STALE");
+              lv_obj_set_style_text_color(id(disk_temp_loading_label), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(disk_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(disk_temp_loading_label), "LIVE");
+              lv_obj_set_style_text_color(id(disk_temp_loading_label), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(disk_temp_loading_label), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          if (unavailable || !have_data) {
+            id(disk_temp_redraw_pending) = false;
+            return;
+          }
+
+          // Fixed scale: 0..100.0°C stored as 0..1000 (tenths).
+          const uint32_t maxv = 1000U;
+          const int base_y = H - 1;
+          lv_point_t pts2[2];
+
+          // Subtle grid (2 horizontal guides + baseline), like the Network graph.
+          lv_draw_line_dsc_t grid;
+          lv_draw_line_dsc_init(&grid);
+          grid.width = 1;
+          grid.opa = LV_OPA_60;
+          grid.color = lv_color_make(0x00, 0x15, 0x44);
+          lv_point_t g1, g2;
+          for (int k = 1; k <= 2; k++) {
+            const int y = (H * k) / 3;
+            g1.x = 0; g1.y = y;
+            g2.x = W - 1; g2.y = y;
+            pts2[0] = g1;
+            pts2[1] = g2;
+            lv_canvas_draw_line(id(disk_temp_graph), pts2, 2, &grid);
+          }
+          grid.opa = LV_OPA_90;
+          g1.x = 0; g1.y = base_y;
+          g2.x = W - 1; g2.y = base_y;
+          pts2[0] = g1;
+          pts2[1] = g2;
+          lv_canvas_draw_line(id(disk_temp_graph), pts2, 2, &grid);
+
+          if (stale) return;
+
+          auto sample_to_y = [&](uint32_t v) -> int {
+            const int h = std::max(1, H - 2);
+            if (v > maxv) v = maxv;
+            int y = base_y - (int)(((uint64_t)v * (uint64_t)h) / (uint64_t)maxv);
+            if (y < 0) y = 0;
+            if (y > base_y) y = base_y;
+            return y;
+          };
+
+          auto interp_at_x = [&](const std::array<uint16_t, 48> &arr, int x) -> uint32_t {
+            const int srcN = 48;
+            if (W <= 1) return (uint32_t)arr[srcN - 1];
+            const int denom = W - 1;
+            const int n = x * (srcN - 1);
+            const int i0 = n / denom;
+            const int frac = n - i0 * denom;
+            const int i1 = (i0 < (srcN - 1)) ? (i0 + 1) : i0;
+            const int32_t v0 = (int32_t)arr[i0];
+            const int32_t v1 = (int32_t)arr[i1];
+            int32_t v = v0 + ((v1 - v0) * frac) / denom;
+            if (v < 0) v = 0;
+            return (uint32_t)v;
+          };
+
+          // Single series: network-purple.
+          lv_draw_line_dsc_t t_fill;
+          lv_draw_line_dsc_init(&t_fill);
+          t_fill.width = 1;
+          t_fill.opa = LV_OPA_50;
+          t_fill.color = lv_color_make(0xA8, 0x55, 0xF7);
+
+          lv_draw_line_dsc_t t_line;
+          lv_draw_line_dsc_init(&t_line);
+          t_line.width = 2;
+          t_line.opa = LV_OPA_COVER;
+          t_line.color = lv_color_make(0xA8, 0x55, 0xF7);
+          t_line.round_start = 1;
+          t_line.round_end = 1;
+
+          // Filled area.
+          for (int x = 0; x < W; x++) {
+            const uint32_t tv = interp_at_x(id(disk_temp_hist), x);
+            const int ty = sample_to_y(tv);
+            pts2[0].x = x; pts2[0].y = ty;
+            pts2[1].x = x; pts2[1].y = base_y;
+            if (ty < base_y) lv_canvas_draw_line(id(disk_temp_graph), pts2, 2, &t_fill);
+          }
+
+          // Line (every 2px).
+          lv_point_t pt, cur;
+          pt.x = 0; pt.y = sample_to_y(interp_at_x(id(disk_temp_hist), 0));
+          for (int x = 2; x < W; x += 2) {
+            cur.x = x;
+            cur.y = sample_to_y(interp_at_x(id(disk_temp_hist), x));
+            pts2[0] = pt;
+            pts2[1] = cur;
+            lv_canvas_draw_line(id(disk_temp_graph), pts2, 2, &t_line);
+            pt = cur;
+          }
+
+          // Endpoint marker.
+          lv_draw_rect_dsc_t dot;
+          lv_draw_rect_dsc_init(&dot);
+          dot.radius = 6;
+          dot.bg_opa = LV_OPA_COVER;
+          dot.border_width = 2;
+          dot.border_opa = LV_OPA_COVER;
+          dot.bg_color = lv_color_make(0xA8, 0x55, 0xF7);
+          dot.border_color = lv_color_make(0xF3, 0xE8, 0xFF);
+
+          const int endx = std::max(0, W - 5);
+          const int endy = sample_to_y(interp_at_x(id(disk_temp_hist), endx));
+          lv_canvas_draw_rect(id(disk_temp_graph), endx - 4, endy - 4, 9, 9, &dot);
+
+          id(disk_temp_redraw_pending) = false;
+
+
+  - id: redraw_uptime_graph
+    then:
+      - lambda: |-
+          if (id(Info_7)->obj == nullptr) return;
+          // Only update when the Uptime subpage is actually visible.
+          if (lv_scr_act() != id(Info_7)->obj) return;
+
+          const uint32_t now = millis();
+          const uint32_t u_ms = id(uptime_last_ms);
+          const bool have_data = id(uptime_has_data) && u_ms != 0U;
+          const uint32_t age_ms = have_data ? (uint32_t)(now - u_ms) : 0U;
+          const bool stale = have_data && age_ms > 15000U;
+          const bool offline_suppressed =
+              id(display_sleeping) ||
+              (id(host_offline_grace_until_ms) != 0U &&
+               (int32_t)(id(host_offline_grace_until_ms) - now) > 0);
+          const bool offline =
+              !offline_suppressed &&
+              (id(host_power_state) == 3 ||
+               (id(host_serial_seen) && id(host_serial_last_ms) != 0U &&
+                (uint32_t)(now - id(host_serial_last_ms)) > 5000U));
+
+          if (id(uptime_status_badge) != nullptr) {
+            if (offline) {
+              lv_label_set_text(id(uptime_status_badge), "OFFLINE");
+              lv_obj_set_style_text_color(id(uptime_status_badge), lv_color_make(0xF9, 0xA8, 0xD4), 0);
+              lv_obj_clear_flag(id(uptime_status_badge), LV_OBJ_FLAG_HIDDEN);
+            } else if (!have_data) {
+              lv_label_set_text(id(uptime_status_badge), "LOADING");
+              lv_obj_set_style_text_color(id(uptime_status_badge), lv_color_make(0xFC, 0xD3, 0x4D), 0);
+              lv_obj_clear_flag(id(uptime_status_badge), LV_OBJ_FLAG_HIDDEN);
+            } else if (stale) {
+              lv_label_set_text(id(uptime_status_badge), "STALE");
+              lv_obj_set_style_text_color(id(uptime_status_badge), lv_color_make(0xFD, 0xBA, 0x74), 0);
+              lv_obj_clear_flag(id(uptime_status_badge), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_label_set_text(id(uptime_status_badge), "LIVE");
+              lv_obj_set_style_text_color(id(uptime_status_badge), lv_color_make(0x86, 0xEF, 0xAC), 0);
+              lv_obj_clear_flag(id(uptime_status_badge), LV_OBJ_FLAG_HIDDEN);
+            }
+          }
+
+          // Show uptime as Days/Hours/Minutes.
+          if (id(uptime_value) != nullptr) {
+            const float x = id(uptime_seconds_last);
+            const uint32_t s = (uint32_t) (isnan(x) || x < 0 ? 0 : x);
+            const uint32_t d = s / 86400U;
+            const uint32_t h = (s % 86400U) / 3600U;
+            const uint32_t m = (s % 3600U) / 60U;
+            char buf[24];
+            snprintf(buf, sizeof(buf), "%ud %uh %um", (unsigned)d, (unsigned)h, (unsigned)m);
+            lv_label_set_text(id(uptime_value), buf);
+            lv_obj_set_style_text_color(id(uptime_value), stale ? lv_color_make(0x9C, 0xA3, 0xAF) : lv_color_make(0xF3, 0xE8, 0xFF), 0);
+          }
+
+          id(uptime_redraw_pending) = false;

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "esp-host-bridge"
+version = "5.0.0"
+description = "Host telemetry, Docker and VM lists, and the Host Key display's controls over USB, with a web UI"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+  "Flask>=3.0",
+  "pyserial>=3.5",
+  "psutil>=5.9",
+  "PyYAML>=6.0",
+  "esptool>=4.10,<5",
+]
+
+[project.scripts]
+esp-host-bridge = "esp_host_bridge.cli:main"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["esp_host_bridge*"]
+
+[tool.setuptools.package-data]
+esp_host_bridge = ["host_ui.css", "host_ui.js", "display_panel/*.js", "display_panel/*.wasm", "display_panel/*.json",
+                   "pages_editor/*.js", "pages_editor/*.css", "pages_editor/*.ttf"]
+
+[project.urls]
+Homepage = "https://github.com/rog713/ESP-Host-Bridge"
+Repository = "https://github.com/rog713/ESP-Host-Bridge.git"
+Issues = "https://github.com/rog713/ESP-Host-Bridge/issues"

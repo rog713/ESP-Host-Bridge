@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+# Generated from host-bridge/core by esp_host_bridge/build_app.sh
+esp_host_bridge/app/

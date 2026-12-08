@@ -1,0 +1,1039 @@
+esphome:
+  name: ubuntu-key
+  friendly_name: Ubuntu-Key
+  min_version: 2026.7.3
+  name_add_mac_suffix: false
+  includes:
+    - ${bootloader_include_path}
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          const char *reset_reason = "UNKNOWN";
+          switch (esp_reset_reason()) {
+            case ESP_RST_UNKNOWN:   reset_reason = "UNKNOWN"; break;
+            case ESP_RST_POWERON:   reset_reason = "POWERON"; break;
+            case ESP_RST_EXT:       reset_reason = "EXT"; break;
+            case ESP_RST_SW:        reset_reason = "SW"; break;
+            case ESP_RST_PANIC:     reset_reason = "PANIC"; break;
+            case ESP_RST_INT_WDT:   reset_reason = "INT_WDT"; break;
+            case ESP_RST_TASK_WDT:  reset_reason = "TASK_WDT"; break;
+            case ESP_RST_WDT:       reset_reason = "WDT"; break;
+            case ESP_RST_DEEPSLEEP: reset_reason = "DEEPSLEEP"; break;
+            case ESP_RST_BROWNOUT:  reset_reason = "BROWNOUT"; break;
+            case ESP_RST_SDIO:      reset_reason = "SDIO"; break;
+            case ESP_RST_USB:       reset_reason = "USB"; break;
+            case ESP_RST_JTAG:      reset_reason = "JTAG"; break;
+            case ESP_RST_EFUSE:     reset_reason = "EFUSE"; break;
+            case ESP_RST_PWR_GLITCH: reset_reason = "PWR_GLITCH"; break;
+            case ESP_RST_CPU_LOCKUP: reset_reason = "CPU_LOCKUP"; break;
+            default: break;
+          }
+          id(esp_boot_reset_reason) = reset_reason;
+          ESP_LOGI("boot", "Reset reason: %s (%d)", reset_reason, (int) esp_reset_reason());
+          id(esp_boot_announce_id) = (uint32_t) esp_random();
+          id(esp_boot_announce_attempts_left) = 30;
+          id(esp_boot_announce_pending) = true;
+      - delay: 750ms
+      - script.execute: notify_host_display_wake
+      - delay: 150ms
+      - script.execute: notify_host_display_wake
+
+packages:
+  theme_lab: !include packages/theme-lab/theme.yaml
+  boot_animation: !include packages/ui/boot-animation.yaml
+  screensaver: !include packages/ui/screensaver.yaml
+  ui_pages: !include packages/ui/pages.yaml
+
+esp32:
+  variant: esp32s3
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  level: INFO
+  baud_rate: 0
+  logs:
+    component: WARN
+    usb_cdc_data: INFO
+
+api:
+  encryption:
+    key: !secret esp_host_bridge_api_key
+  reboot_timeout: 0s
+
+ota:
+  - platform: esphome
+    id: ota_esphome
+
+web_server:
+  port: 80
+  version: 3
+  local: true
+  include_internal: false
+  log: true
+  ota: false
+  sorting_groups:
+    - id: ws_group_host_bridge_portal
+      name: "Host Bridge Portal"
+      sorting_weight: 1
+    - id: ws_group_device_settings
+      name: "Device Settings"
+      sorting_weight: 10
+    - id: ws_group_network_diagnostics
+      name: "Network Diagnostics"
+      sorting_weight: 15
+    - id: ws_group_device_diagnostics
+      name: "Device Diagnostics"
+      sorting_weight: 20
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  output_power: 8.5
+  fast_connect: false
+  power_save_mode: NONE
+  reboot_timeout: 0s
+  on_connect:
+    - lambda: |-
+        id(esp_wifi_connected) = true;
+    - delay: 750ms
+    - script.execute: notify_host_wifi_status
+  on_disconnect:
+    - lambda: |-
+        id(esp_wifi_connected) = false;
+    - script.execute: notify_host_wifi_status
+
+tinyusb:
+
+usb_cdc_acm:
+  id: usb_cdc
+  rx_buffer_size: 2048
+  tx_buffer_size: 1024
+  interfaces:
+    - id: usb_cdc_data
+
+http_request:
+  verify_ssl: false
+  timeout: 5s
+  useragent: esp-host-bridge-device
+
+substitutions:
+  screensaver_timeout_default: "300"
+  display_sleep_timeout_default: "600"
+  boot_screen_timeout_default: "60"
+  display_cfg_version: "V3.5"
+  bootloader_include_path: "host_key_bootloader_mode.h"
+  UI_W: "456"
+  UI_H: "280"
+  HOME_TILE_W: "226"
+  HOME_TILE_H: "138"
+  INFO_FRAME_W: "392"
+  INFO_CARD_W: "386"
+  INFO_CARD_H: "224"
+  INFO_CARD_H_COMPACT: "206"
+  INFO_CARD_Y_COMPACT: "72"
+  INFO_CHART_BOX_W: "347"
+  INFO_CHART_BOX_H: "110"
+  INFO_CHART_CANVAS_W: "334"
+  INFO_CHART_CANVAS_H: "106"
+  MODAL_CLOSE_SIZE: "48"
+  MODAL_TEXT_W: "340"
+  MODAL_BODY_H: "96"
+  MODAL_ACTION_BTN_W: "118"
+  MODAL_ACTION_BTN_H: "44"
+  HOST_WOL_TARGET_MAC: "00:00:00:00:00:00"
+  DISPLAY_CFG_VERSION: "${display_cfg_version}"
+  PAGE_HOME: "0"
+  PAGE_WORKLOADS: "1"
+  PAGE_SETTINGS_1: "2"
+  PAGE_SETTINGS_2: "3"
+  PAGE_NETWORK: "4"
+  PAGE_SYSTEM: "5"
+  PAGE_CPU_TEMP: "6"
+  PAGE_DISK_TEMP: "7"
+  PAGE_DISK_USAGE: "8"
+  PAGE_UPTIME: "10"
+  PAGE_HOST_NAME: "11"
+  PAGE_WORKLOAD_VMS: "12"
+
+globals: !include packages/core/globals.yaml
+number:
+  - platform: template
+    name: "Screen Brightness"
+    id: screen_brightness
+    entity_category: config
+    min_value: 0
+    max_value: 255
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 255
+    web_server:
+      sorting_group_id: ws_group_device_settings
+      sorting_weight: 10
+    set_action:
+      - lambda: |-
+          if (!id(ss_active) && !id(display_sleeping)) {
+            id(my_display).set_brightness((uint8_t)x);
+          }
+
+  - platform: template
+    name: "Display Sleep Timeout (s)"
+    id: idle_pause_timeout_seconds
+    entity_category: config
+    min_value: 30
+    max_value: 7200
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: ${display_sleep_timeout_default}
+    web_server:
+      sorting_group_id: ws_group_device_settings
+      sorting_weight: 30
+
+  - platform: template
+    name: "Host Offline Timeout (s)"
+    id: host_offline_timeout_seconds
+    entity_category: config
+    min_value: 3
+    max_value: 120
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 15
+    web_server:
+      sorting_group_id: ws_group_device_settings
+      sorting_weight: 50
+
+button:
+  - platform: wake_on_lan
+    id: host_wol_packet_button
+    internal: true
+    target_mac_address: ${HOST_WOL_TARGET_MAC}
+
+  - platform: template
+    id: portal_request_host_refresh
+    name: "Request Host Refresh"
+    internal: false
+    entity_category: config
+    web_server:
+      sorting_group_id: ws_group_host_bridge_portal
+      sorting_weight: 70
+    on_press:
+      - script.execute: notify_host_display_wake
+      - lambda: |-
+          id(hb1_view_dirty) = true;
+          id(hb1_view_last_sent_ms) = 0U;
+
+  - platform: template
+    id: portal_wake_display
+    name: "Wake Display"
+    entity_category: config
+    web_server:
+      sorting_group_id: ws_group_host_bridge_portal
+      sorting_weight: 75
+    on_press:
+      - lambda: |-
+          const uint32_t now = millis();
+          id(display_sleeping) = false;
+          id(ss_active) = false;
+          id(ss_need_clear) = true;
+          id(ss_last_interaction_ms) = now;
+          int br = (int)id(screen_brightness).state;
+          if (br < 0) br = 0;
+          if (br > 255) br = 255;
+          id(my_display).set_brightness((uint8_t)br);
+          id(host_offline_grace_until_ms) = now + 8000U;
+          id(hb1_view_dirty) = true;
+          id(hb1_view_last_sent_ms) = 0U;
+      - script.execute: notify_host_display_wake
+      - script.execute: notify_host_wifi_status
+      - lvgl.resume
+      - script.execute: restore_last_page
+
+  - platform: template
+    id: portal_wake_host
+    name: "Wake Host"
+    entity_category: config
+    web_server:
+      sorting_group_id: ws_group_host_bridge_portal
+      sorting_weight: 80
+    on_press:
+      - lambda: |-
+          const std::string mac = id(hb1_wol_mac);
+          unsigned int a = 0, b = 0, c = 0, d = 0, e = 0, f = 0;
+          if (mac.empty() || sscanf(mac.c_str(), "%02X:%02X:%02X:%02X:%02X:%02X", &a, &b, &c, &d, &e, &f) != 6) {
+            ESP_LOGW("portal", "Wake Host ignored; no valid WOL MAC is available");
+            return;
+          }
+          id(host_wol_packet_button).set_macaddr(
+            (uint8_t) a, (uint8_t) b, (uint8_t) c, (uint8_t) d, (uint8_t) e, (uint8_t) f
+          );
+      - button.press: host_wol_packet_button
+
+  - platform: template
+    id: portal_enter_bootloader_mode
+    name: "Enter Bootloader Mode"
+    entity_category: diagnostic
+    web_server:
+      sorting_group_id: ws_group_device_diagnostics
+      sorting_weight: 90
+    on_press:
+      - lambda: |-
+          ESP_LOGW("portal", "Entering ESP32-S3 bootloader mode on restart");
+          host_key_enter_bootloader_mode();
+
+font:
+  - file: "fonts/Arimo-Regular.ttf"
+    id: arimo
+    size: 20
+  - file: "fonts/Arimo-Regular.ttf"
+    id: arimo_16
+    size: 16
+  - file: "fonts/Arimo-Regular.ttf"
+    id: arimo_14
+    size: 14
+  - file: "fonts/Arimo-Regular.ttf"
+    id: arimo_25
+    size: 25
+  - file: "fonts/Arimo-Regular.ttf"
+    id: arimo_34
+    size: 34
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_60
+    size: 60
+    bpp: 4
+    glyphs: ["󰢻", "󰡨", "󰍺", "󱱪", "󰢋", "󰚺", "󰼂", "󰇚", "󰕰", "󰷱", "󰻏", "󰟐", "󰩦", "󰾰"]
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_22_docker
+    size: 22
+    bpp: 4
+    glyphs: ["󰡨"]                   # mdi-docker
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_32_docker
+    size: 32
+    bpp: 4
+    glyphs: ["󰡨"]                   # mdi-docker
+  - file: "fonts/MaterialIcons-Regular.ttf"
+    id: mi_60
+    size: 60
+    bpp: 4
+    glyphs: ["", ""]           # settings_ethernet, storage
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_24_vms
+    size: 24
+    bpp: 4
+    glyphs: ["󰍺"]                   # mdi-monitor-multiple
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_32_vms
+    size: 32
+    bpp: 4
+    glyphs: ["󰍺"]                   # mdi-monitor-multiple
+
+i2c:
+  - id: bus_a
+    sda: GPIO47
+    scl: GPIO48
+    frequency: 100kHz
+    scan: true
+
+spi:
+  id: display_qspi
+  type: quad
+  clk_pin: 10
+  data_pins: [11, 12, 13, 14]
+
+touchscreen:
+  platform: ft63x6
+  i2c_id: bus_a
+  id: touch
+  calibration:
+    x_min: 0
+    x_max: 279
+    y_min: 0
+    y_max: 455
+  on_touch:
+    - lambda: |-
+        id(ss_last_interaction_ms) = millis();
+        if (!id(hints_dismissed)) {
+          id(hints_dismissed) = true;
+          auto hide = [](lv_obj_t *o) { if (o != nullptr) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); };
+          hide(id(docker_hint_label));
+          hide(id(vms_hint_label));
+          hide(id(settings_1_hint_label));
+          hide(id(settings_2_hint_label));
+          hide(id(sys_hint_label));
+          hide(id(cpu_temp_hint_label));
+          hide(id(disk_temp_hint_label));
+          hide(id(disk_usage_hint_label));
+          hide(id(uptime_hint_label));
+          hide(id(host_name_hint_label));
+          hide(id(info_net_hint_label));
+        }
+    - if:
+        condition: lvgl.is_paused
+        then:
+          - lambda: |-
+              const uint32_t now = millis();
+              id(display_sleeping) = false;
+              id(ss_active) = false;
+              id(ss_need_clear) = true;
+              int br = (int)id(screen_brightness).state;
+              if (br < 0) br = 0;
+              if (br > 255) br = 255;
+              id(my_display).set_brightness((uint8_t)br);
+              id(host_offline_grace_until_ms) = now + 8000U;
+          - if:
+              condition:
+                lambda: 'return !id(display_sleeping);'
+              then:
+                - script.execute: notify_host_display_wake
+                - script.execute: notify_host_wifi_status
+                - lvgl.resume
+                - script.execute: restore_last_page
+
+display:
+  - platform: mipi_spi
+    id: my_display
+    model: WAVESHARE-ESP32-S3-TOUCH-AMOLED-1.64
+    spi_id: display_qspi
+    bus_mode: quad
+    data_rate: 80MHz
+    draw_rounding: 8
+    update_interval: never
+
+lvgl:
+  displays:
+    - my_display
+  touchscreens:
+    - touch
+  rotation: 90
+  top_layer:
+    scrollbar_mode: "OFF"
+    widgets:
+      - obj:
+          id: host_power_screen
+          hidden: true
+          x: 0
+          y: 0
+          width: 100%
+          height: 100%
+          bg_color: 0x000000
+          bg_opa: COVER
+          radius: 0
+          pad_all: 0
+          border_width: 0
+          widgets:
+            - label:
+                id: host_power_title
+                text: "HOST POWER"
+                align: TOP_MID
+                y: 22
+                width: 100%
+                text_align: CENTER
+                text_color: 0xFFFFFF
+                text_font: arimo_34
+                bg_opa: TRANSP
+                clickable: false
+            - label:
+                id: host_power_subtitle
+                text: "Please wait..."
+                align: TOP_MID
+                y: 74
+                width: 100%
+                text_align: CENTER
+                text_color: 0xD1D5DB
+                text_font: arimo_25
+                bg_opa: TRANSP
+                clickable: false
+            - label:
+                id: host_power_detail
+                hidden: true
+                align: TOP_MID
+                y: 104
+                width: 100%
+                text_align: CENTER
+                text_color: 0x9CA3AF
+                text_font: arimo_16
+                bg_opa: TRANSP
+                clickable: false
+            - obj:
+                id: host_power_wake_btn
+                align: TOP_MID
+                y: 128
+                width: 320
+                height: 52
+                clickable: true
+                scrollable: false
+                styles: [theme_service_row_card]
+                widgets:
+                  - label:
+                      align: CENTER
+                      text: "WAKE"
+                      styles: [theme_header_title]
+                on_long_press:
+                  - lambda: |-
+                      const std::string mac = id(hb1_wol_mac);
+                      unsigned int a = 0, b = 0, c = 0, d = 0, e = 0, f = 0;
+                      if (mac.empty() || sscanf(mac.c_str(), "%02X:%02X:%02X:%02X:%02X:%02X", &a, &b, &c, &d, &e, &f) != 6) {
+                        if (id(host_power_subtitle) != nullptr) {
+                          lv_label_set_text(id(host_power_subtitle), "Wake MAC unavailable");
+                        }
+                        if (id(host_power_detail) != nullptr) {
+                          lv_obj_add_flag(id(host_power_detail), LV_OBJ_FLAG_HIDDEN);
+                        }
+                        return;
+                      }
+                      id(host_wol_packet_button).set_macaddr(
+                        (uint8_t) a, (uint8_t) b, (uint8_t) c, (uint8_t) d, (uint8_t) e, (uint8_t) f
+                      );
+                  - button.press: host_wol_packet_button
+                  - lambda: |-
+                      id(host_offline_grace_until_ms) = millis() + 15000U;
+                      if (id(host_power_subtitle) != nullptr) {
+                        lv_label_set_text(id(host_power_subtitle), "Wake packet sent...");
+                      }
+                      if (id(host_power_detail) != nullptr) {
+                        char buf[96];
+                        const std::string &iface = id(hb1_active_iface);
+                        const std::string &mac = id(hb1_wol_mac);
+                        if (!iface.empty() && !mac.empty()) {
+                          snprintf(buf, sizeof(buf), "Wake via %s • %s", iface.c_str(), mac.c_str());
+                        } else if (!mac.empty()) {
+                          snprintf(buf, sizeof(buf), "Wake target %s", mac.c_str());
+                        } else {
+                          snprintf(buf, sizeof(buf), "Wake target unavailable");
+                        }
+                        lv_label_set_text(id(host_power_detail), buf);
+                        lv_obj_clear_flag(id(host_power_detail), LV_OBJ_FLAG_HIDDEN);
+                      }
+            - obj:
+                id: host_power_dismiss_btn
+                align: TOP_MID
+                y: 220
+                width: 320
+                height: 52
+                clickable: true
+                scrollable: false
+                styles: [theme_service_row_card]
+                widgets:
+                  - label:
+                      align: CENTER
+                      text: "DISMISS"
+                      styles: [theme_header_title]
+                on_long_press:
+                  - lambda: |-
+                      const uint32_t now = millis();
+                      id(host_offline_dismissed) = true;
+                      id(host_offline_dismiss_until_ms) = now + 15000U;
+                      id(host_power_state) = 0;
+                  - lvgl.widget.hide: host_power_screen
+
+      - obj:
+          id: docker_name_modal
+          hidden: true
+          x: 0
+          y: 0
+          width: 100%
+          height: 100%
+          bg_color: 0x01050F
+          bg_opa: "92%"
+          radius: 0
+          pad_all: 0
+          border_width: 0
+          scrollbar_mode: "OFF"
+          scrollable: false
+          widgets:
+            - obj:
+                id: docker_name_modal_card
+                align: CENTER
+                width: 432
+                height: 256
+                bg_color: 0x071227
+                bg_opa: "96%"
+                radius: 22
+                border_width: 1
+                border_color: 0x284D9E
+                border_opa: "55%"
+                pad_all: 0
+                clickable: true
+                scrollbar_mode: "OFF"
+                scrollable: false
+                widgets:
+                  - obj:
+                      id: docker_modal_header
+                      x: 0
+                      y: 0
+                      width: 100%
+                      height: 60
+                      bg_color: 0x09173C
+                      bg_opa: "92%"
+                      border_width: 1
+                      border_side: BOTTOM
+                      border_color: 0x2D58BC
+                      border_opa: "45%"
+                      radius: 22
+                      pad_all: 0
+                      clickable: true
+                      scrollbar_mode: "OFF"
+                      scrollable: false
+                      on_short_click:
+                        - lvgl.widget.hide: docker_name_modal
+                      widgets:
+                        - label:
+                            id: docker_modal_icon
+                            x: 20
+                            y: 14
+                            text_color: 0x67E8F9
+                            text_font: mdi_32_docker
+                            bg_opa: TRANSP
+                            text: "󰡨"
+                        - label:
+                            id: docker_modal_title
+                            x: 64
+                            y: 10
+                            text_color: 0xFFFFFF
+                            text_font: arimo_25
+                            bg_opa: TRANSP
+                            text: "Docker"
+                        - label:
+                            id: docker_modal_subtitle
+                            x: 64
+                            y: 34
+                            text_color: 0x93C5FD
+                            text_font: arimo_14
+                            bg_opa: TRANSP
+                            text: "Container control"
+                  - obj:
+                      id: docker_modal_close_btn
+                      align: TOP_RIGHT
+                      x: -12
+                      y: 10
+                      width: ${MODAL_CLOSE_SIZE}
+                      height: ${MODAL_CLOSE_SIZE}
+                      radius: 14
+                      bg_color: 0x08122B
+                      bg_opa: "90%"
+                      border_width: 1
+                      border_color: 0x4267BF
+                      border_opa: "55%"
+                      clickable: true
+                      scrollbar_mode: "OFF"
+                      scrollable: false
+                      on_short_click:
+                        - lvgl.widget.hide: docker_name_modal
+                      widgets:
+                        - label:
+                            id: docker_modal_close_label
+                            align: CENTER
+                            text_color: 0xE6F0FF
+                            text_font: arimo_25
+                            bg_opa: TRANSP
+                            text: "×"
+                  - obj:
+                      align: TOP_MID
+                      y: 76
+                      width: 100%
+                      height: ${MODAL_BODY_H}
+                      bg_opa: TRANSP
+                      border_width: 0
+                      pad_all: 0
+                      scrollbar_mode: "OFF"
+                      scrollable: false
+                      widgets:
+                        - label:
+                            id: docker_name_modal_text
+                            align: TOP_MID
+                            y: 2
+                            width: ${MODAL_TEXT_W}
+                            text_align: CENTER
+                            long_mode: DOT
+                            text_color: 0xFFFFFF
+                            text_font: arimo_25
+                            bg_opa: TRANSP
+                            text: "--"
+                        - label:
+                            id: docker_modal_status_text
+                            align: TOP_MID
+                            y: 42
+                            text_color: 0x86EFAC
+                            text_font: arimo_16
+                            bg_opa: TRANSP
+                            text: "Stopped"
+                        - label:
+                            id: docker_modal_details_text
+                            align: TOP_MID
+                            y: 76
+                            width: 320
+                            text_align: CENTER
+                            text_color: 0x93C5FD
+                            text_font: arimo_14
+                            bg_opa: TRANSP
+                            text: ""
+                  - obj:
+                      align: BOTTOM_MID
+                      x: 0
+                      y: 0
+                      width: 100%
+                      height: 72
+                      bg_color: 0x050D20
+                      bg_opa: "86%"
+                      border_width: 1
+                      border_side: TOP
+                      border_color: 0x223E7A
+                      border_opa: "55%"
+                      radius: 22
+                      pad_all: 0
+                      scrollbar_mode: "OFF"
+                      scrollable: false
+                      widgets:
+                        - obj:
+                            id: docker_modal_start_btn
+                            align: LEFT_MID
+                            x: 20
+                            width: 176
+                            height: ${MODAL_ACTION_BTN_H}
+                            radius: 16
+                            bg_color: 0x102D6C
+                            bg_opa: "84%"
+                            border_width: 1
+                            border_color: 0x6B9DF2
+                            border_opa: "60%"
+                            clickable: true
+                            scrollbar_mode: "OFF"
+                            scrollable: false
+                            on_short_click:
+                              - lambda: |-
+                                  if (id(docker_name_modal_text) == nullptr) return;
+                                  const char *raw_name = lv_label_get_text(id(docker_name_modal_text));
+                                  const std::string name = raw_name == nullptr ? "" : std::string(raw_name);
+                                  if (name.empty() || name == "--") return;
+                                  const std::string cmd = std::string("CMD=") + "docker_start:" + name + "\n";
+                                  id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(cmd.data()), cmd.size());
+                                  id(docker_modal_running) = true;
+                              - lvgl.widget.hide: docker_name_modal
+                            widgets:
+                              - label:
+                                  id: docker_modal_start_label
+                                  align: CENTER
+                                  text_color: 0xE0F2FE
+                                  text_font: arimo_16
+                                  bg_opa: TRANSP
+                                  text: "Start"
+                        - obj:
+                            id: docker_modal_stop_btn
+                            align: RIGHT_MID
+                            x: -20
+                            width: 176
+                            height: ${MODAL_ACTION_BTN_H}
+                            radius: 16
+                            bg_color: 0x271238
+                            bg_opa: "84%"
+                            border_width: 1
+                            border_color: 0xFB7171
+                            border_opa: "60%"
+                            clickable: true
+                            scrollbar_mode: "OFF"
+                            scrollable: false
+                            on_short_click:
+                              - lambda: |-
+                                  if (id(docker_name_modal_text) == nullptr) return;
+                                  const char *raw_name = lv_label_get_text(id(docker_name_modal_text));
+                                  const std::string name = raw_name == nullptr ? "" : std::string(raw_name);
+                                  if (name.empty() || name == "--") return;
+                                  const std::string cmd = std::string("CMD=") + "docker_stop:" + name + "\n";
+                                  id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(cmd.data()), cmd.size());
+                                  id(docker_modal_running) = false;
+                              - lvgl.widget.hide: docker_name_modal
+                            widgets:
+                              - label:
+                                  id: docker_modal_stop_label
+                                  align: CENTER
+                                  text_color: 0xFEE2E2
+                                  text_font: arimo_16
+                                  bg_opa: TRANSP
+                                  text: "Stop"
+
+      - obj:
+          id: vms_name_modal
+          hidden: true
+          x: 0
+          y: 0
+          width: 100%
+          height: 100%
+          bg_color: 0x01050F
+          bg_opa: "92%"
+          radius: 0
+          pad_all: 0
+          border_width: 0
+          scrollbar_mode: "OFF"
+          scrollable: false
+          widgets:
+            - obj:
+                id: vms_name_modal_card
+                align: CENTER
+                width: 432
+                height: 256
+                bg_color: 0x071227
+                bg_opa: "96%"
+                radius: 22
+                border_width: 1
+                border_color: 0x284D9E
+                border_opa: "55%"
+                pad_all: 0
+                clickable: true
+                scrollbar_mode: "OFF"
+                scrollable: false
+                widgets:
+                  - obj:
+                      id: vms_modal_header
+                      x: 0
+                      y: 0
+                      width: 100%
+                      height: 60
+                      bg_color: 0x09173C
+                      bg_opa: "92%"
+                      border_width: 1
+                      border_side: BOTTOM
+                      border_color: 0x2D58BC
+                      border_opa: "45%"
+                      radius: 22
+                      pad_all: 0
+                      clickable: true
+                      scrollbar_mode: "OFF"
+                      scrollable: false
+                      on_short_click:
+                        - lvgl.widget.hide: vms_name_modal
+                      widgets:
+                        - label:
+                            id: vms_modal_icon
+                            x: 20
+                            y: 14
+                            text_color: 0x67E8F9
+                            text_font: mdi_32_vms
+                            bg_opa: TRANSP
+                            text: "󰍺"
+                        - label:
+                            id: vms_modal_title
+                            x: 64
+                            y: 10
+                            text_color: 0xFFFFFF
+                            text_font: arimo_25
+                            bg_opa: TRANSP
+                            text: "Virtual Machines"
+                        - label:
+                            id: vms_modal_subtitle
+                            x: 64
+                            y: 34
+                            text_color: 0x93C5FD
+                            text_font: arimo_14
+                            bg_opa: TRANSP
+                            text: "Virtual machine control"
+                  - obj:
+                      id: vms_modal_close_btn
+                      align: TOP_RIGHT
+                      x: -12
+                      y: 10
+                      width: ${MODAL_CLOSE_SIZE}
+                      height: ${MODAL_CLOSE_SIZE}
+                      radius: 14
+                      bg_color: 0x08122B
+                      bg_opa: "90%"
+                      border_width: 1
+                      border_color: 0x4267BF
+                      border_opa: "55%"
+                      clickable: true
+                      scrollbar_mode: "OFF"
+                      scrollable: false
+                      on_short_click:
+                        - lvgl.widget.hide: vms_name_modal
+                      widgets:
+                        - label:
+                            id: vms_modal_close_label
+                            align: CENTER
+                            text_color: 0xE6F0FF
+                            text_font: arimo_25
+                            bg_opa: TRANSP
+                            text: "×"
+                  - obj:
+                      align: TOP_MID
+                      y: 76
+                      width: 100%
+                      height: ${MODAL_BODY_H}
+                      bg_opa: TRANSP
+                      border_width: 0
+                      pad_all: 0
+                      scrollbar_mode: "OFF"
+                      scrollable: false
+                      widgets:
+                        - label:
+                            id: vms_name_modal_text
+                            align: TOP_MID
+                            y: 2
+                            width: ${MODAL_TEXT_W}
+                            text_align: CENTER
+                            long_mode: DOT
+                            text_color: 0xFFFFFF
+                            text_font: arimo_25
+                            bg_opa: TRANSP
+                            text: "--"
+                        - label:
+                            id: vms_modal_status_text
+                            align: TOP_MID
+                            y: 42
+                            text_color: 0x86EFAC
+                            text_font: arimo_16
+                            bg_opa: TRANSP
+                            text: "Stopped"
+                        - label:
+                            id: vms_modal_details_text
+                            align: TOP_MID
+                            y: 76
+                            width: ${MODAL_TEXT_W}
+                            text_align: CENTER
+                            long_mode: DOT
+                            text_color: 0x9CA3AF
+                            text_font: arimo_14
+                            bg_opa: TRANSP
+                            text: "Details unavailable"
+                  - obj:
+                      align: BOTTOM_MID
+                      x: 0
+                      y: 0
+                      width: 100%
+                      height: 72
+                      bg_color: 0x050D20
+                      bg_opa: "86%"
+                      border_width: 1
+                      border_side: TOP
+                      border_color: 0x223E7A
+                      border_opa: "55%"
+                      radius: 22
+                      pad_all: 0
+                      scrollbar_mode: "OFF"
+                      scrollable: false
+                      widgets:
+                        - obj:
+                            id: vms_modal_start_btn
+                            align: LEFT_MID
+                            x: 18
+                            width: ${MODAL_ACTION_BTN_W}
+                            height: ${MODAL_ACTION_BTN_H}
+                            radius: 16
+                            bg_color: 0x102D6C
+                            bg_opa: "84%"
+                            border_width: 1
+                            border_color: 0x6B9DF2
+                            border_opa: "60%"
+                            clickable: true
+                            scrollbar_mode: "OFF"
+                            scrollable: false
+                            on_short_click:
+                              - lambda: |-
+                                  if (id(vms_name_modal_text) == nullptr) return;
+                                  const char *raw_name = lv_label_get_text(id(vms_name_modal_text));
+                                  const std::string name = raw_name == nullptr ? "" : std::string(raw_name);
+                                  if (name.empty() || name == "--") return;
+                                  const std::string cmd = std::string("CMD=vm_start:") + name + "\n";
+                                  id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(cmd.data()), cmd.size());
+                                  id(vms_modal_state_key) = "running";
+                              - script.execute: sync_vms_modal
+                              - lvgl.widget.hide: vms_name_modal
+                            widgets:
+                              - label:
+                                  id: vms_modal_start_label
+                                  align: CENTER
+                                  text_color: 0xE0F2FE
+                                  text_font: arimo_16
+                                  bg_opa: TRANSP
+                                  text: "Start"
+                        - obj:
+                            id: vms_modal_stop_btn
+                            align: CENTER
+                            width: ${MODAL_ACTION_BTN_W}
+                            height: ${MODAL_ACTION_BTN_H}
+                            radius: 16
+                            bg_color: 0x271238
+                            bg_opa: "84%"
+                            border_width: 1
+                            border_color: 0xFB7171
+                            border_opa: "60%"
+                            clickable: true
+                            scrollbar_mode: "OFF"
+                            scrollable: false
+                            on_short_click:
+                              - lambda: |-
+                                  if (id(vms_name_modal_text) == nullptr) return;
+                                  const char *raw_name = lv_label_get_text(id(vms_name_modal_text));
+                                  const std::string name = raw_name == nullptr ? "" : std::string(raw_name);
+                                  if (name.empty() || name == "--") return;
+                                  const std::string cmd = std::string("CMD=vm_stop:") + name + "\n";
+                                  id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(cmd.data()), cmd.size());
+                                  id(vms_modal_state_key) = "stopped";
+                              - script.execute: sync_vms_modal
+                              - lvgl.widget.hide: vms_name_modal
+                            on_long_press:
+                              - lambda: |-
+                                  if (id(vms_name_modal_text) == nullptr) return;
+                                  const char *raw_name = lv_label_get_text(id(vms_name_modal_text));
+                                  const std::string name = raw_name == nullptr ? "" : std::string(raw_name);
+                                  if (name.empty() || name == "--") return;
+                                  const std::string cmd = std::string("CMD=vm_force_stop:") + name + "\n";
+                                  id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(cmd.data()), cmd.size());
+                                  id(vms_modal_state_key) = "stopped";
+                              - script.execute: sync_vms_modal
+                              - lvgl.widget.hide: vms_name_modal
+                            widgets:
+                              - label:
+                                  id: vms_modal_stop_label
+                                  align: CENTER
+                                  text_color: 0xFEE2E2
+                                  text_font: arimo_16
+                                  bg_opa: TRANSP
+                                  text: "Stop"
+                        - obj:
+                            id: vms_modal_restart_btn
+                            align: RIGHT_MID
+                            x: -18
+                            width: ${MODAL_ACTION_BTN_W}
+                            height: ${MODAL_ACTION_BTN_H}
+                            radius: 16
+                            bg_color: 0x102D6C
+                            bg_opa: "84%"
+                            border_width: 1
+                            border_color: 0x67E8F9
+                            border_opa: "60%"
+                            clickable: true
+                            scrollbar_mode: "OFF"
+                            scrollable: false
+                            on_short_click:
+                              - lambda: |-
+                                  if (id(vms_name_modal_text) == nullptr) return;
+                                  const char *raw_name = lv_label_get_text(id(vms_name_modal_text));
+                                  const std::string name = raw_name == nullptr ? "" : std::string(raw_name);
+                                  if (name.empty() || name == "--") return;
+                                  const std::string cmd = std::string("CMD=vm_restart:") + name + "\n";
+                                  id(usb_cdc_data).write_array(reinterpret_cast<const uint8_t *>(cmd.data()), cmd.size());
+                                  id(vms_modal_state_key) = "running";
+                              - script.execute: sync_vms_modal
+                              - lvgl.widget.hide: vms_name_modal
+                            widgets:
+                              - label:
+                                  id: vms_modal_restart_label
+                                  align: CENTER
+                                  text_color: 0xE0F2FE
+                                  text_font: arimo_16
+                                  bg_opa: TRANSP
+                                  text: "Restart"
+script: !include packages/core/scripts.yaml
+
+sensor: !include packages/core/sensors.yaml
+text_sensor: !include packages/core/text-sensors.yaml
+interval: !include packages/core/intervals.yaml

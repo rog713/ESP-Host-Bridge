@@ -1,0 +1,9 @@
+# Host Key display, 16 MB flash. Two app slots for USB updates with rollback, a core dump slot,
+# and 1.6 MB left free at the end (0xE60000 onward) for later use.
+# Name,    Type, SubType,  Offset,   Size
+otadata,   data, ota,      0x9000,   0x2000,
+phy_init,  data, phy,      0xb000,   0x1000,
+nvs,       data, nvs,      0xc000,   0x14000,
+ota_0,     app,  ota_0,    0x20000,  0x700000,
+ota_1,     app,  ota_1,    0x720000, 0x700000,
+coredump,  data, coredump, 0xe20000, 0x40000,

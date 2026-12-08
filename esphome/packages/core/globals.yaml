@@ -1,0 +1,547 @@
+  - id: esp_boot_announce_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: esp_boot_announce_attempts_left
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  - id: esp_boot_announce_id
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: esp_boot_reset_reason
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+  - id: display_sleeping
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: hb1_proto_seen
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: hb1_last_seq
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: hb1_last_rx_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: hb1_host_ip
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+  - id: hb1_host_ip_seen
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+
+
+  - id: hb1_wol_mac
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+  - id: hb1_active_iface
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+  - id: host_wol_available
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: hb1_current_view
+    type: std::string
+    restore_value: no
+    initial_value: '"HOME"'
+
+  - id: hb1_host_session_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+  - id: hb1_view_last_sent
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+  - id: hb1_view_last_sent_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: hb1_view_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: esp_wifi_connected
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: net_rx_hist
+    type: std::array<uint32_t, 48>
+    restore_value: no
+
+  - id: net_tx_hist
+    type: std::array<uint32_t, 48>
+    restore_value: no
+
+  - id: net_last_rx
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: net_last_tx
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: net_hist_init
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: net_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: net_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: net_rx_kbps_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: net_tx_kbps_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: net_scale_kbps
+    type: uint32_t
+    restore_value: no
+    initial_value: '8000'
+
+  - id: net_scale_last_adjust_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: docker_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: docker_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: docker_metrics_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: docker_prev_payload
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_scroll_reset_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: docker_deck_page
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: docker_deck_page_count
+    type: int
+    restore_value: no
+    initial_value: '1'
+  - id: docker_modal_running
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: vms_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: vms_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: vms_metrics_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: vms_prev_payload
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: vms_scroll_reset_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: vms_deck_page
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: vms_deck_page_count
+    type: int
+    restore_value: no
+    initial_value: '1'
+  - id: vms_modal_state_key
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_0_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_1_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_2_container
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: docker_row_0_running
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: docker_row_1_running
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: docker_row_2_running
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: uptime_seconds_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: host_name_last
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+  - id: host_name_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: hints_dismissed
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: gesture_capture_active
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: ui_press_style_applied
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: ui_last_page_idx
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_power_state
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_serial_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_serial_seen
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: host_offline_dismissed
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: host_offline_dismiss_until_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_offline_grace_until_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_power_hold_target
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_power_hold_start_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_power_command_pending_state
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  - id: host_power_command_grace_until_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: sys_cpu_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: sys_mem_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: cpu_temp_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: disk_temp_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: uptime_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: net_rx_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: net_tx_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: sys_hist_init
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: sys_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: sys_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: sys_cpu_pct_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: sys_mem_pct_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: sys_cpu_hist
+    type: std::array<uint16_t, 48>
+    restore_value: no
+
+  - id: sys_mem_hist
+    type: std::array<uint16_t, 48>
+    restore_value: no
+
+  - id: temp_hist_init
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: temp_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: temp_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: cpu_temp_metric_available
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: cpu_temp_c_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: cpu_temp_hist
+    type: std::array<uint16_t, 48>
+    restore_value: no
+
+  - id: disk_temp_hist_init
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_temp_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_temp_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_temp_metric_available
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_temp_c_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: disk_temp_hist
+    type: std::array<uint16_t, 48>
+    restore_value: no
+
+  - id: disk_usage_hist_init
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_usage_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_usage_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: disk_usage_pct_last
+    type: float
+    restore_value: no
+    initial_value: '0.0'
+
+  - id: disk_usage_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: disk_usage_hist
+    type: std::array<uint16_t, 48>
+    restore_value: no
+
+
+  - id: homeassistant_mode_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: unraid_mode_enabled
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  - id: info_dots_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: workload_dots_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: control_dots_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: home_launchers_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: uptime_redraw_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: uptime_has_data
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: home_bg_drawn
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: home_click_guard_until_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'

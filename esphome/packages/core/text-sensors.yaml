@@ -1,0 +1,184 @@
+  - platform: wifi_info
+    ssid:
+      id: esp_wifi_ssid
+      name: "WiFi SSID"
+      entity_category: diagnostic
+      web_server:
+        sorting_group_id: ws_group_network_diagnostics
+        sorting_weight: 10
+      on_value:
+        then:
+          - if:
+              condition:
+                lambda: |-
+                  return id(esp_wifi_connected);
+              then:
+                - script.execute: notify_host_wifi_status
+    ip_address:
+      id: esp_wifi_ip_address
+      name: "Device IP Address"
+      entity_category: diagnostic
+      web_server:
+        sorting_group_id: ws_group_network_diagnostics
+        sorting_weight: 20
+      on_value:
+        then:
+          - if:
+              condition:
+                lambda: |-
+                  return id(esp_wifi_connected);
+              then:
+                - script.execute: notify_host_wifi_status
+
+  - platform: template
+    id: portal_status_summary
+    name: "Portal Status"
+    entity_category: diagnostic
+    lambda: |-
+      std::string mode = "unknown";
+      if (id(homeassistant_mode_enabled)) mode = "homeassistant";
+      else if (id(unraid_mode_enabled)) mode = "unraid";
+      else if (id(hb1_proto_seen)) mode = "generic_hb1";
+      else if (id(host_serial_seen)) mode = "generic_serial";
+
+      std::string link = "never_seen";
+      if (!id(boot_hidden)) {
+        link = "booting";
+      } else if (id(host_serial_seen)) {
+        if (id(display_sleeping)) link = "sleeping";
+        else {
+          const uint32_t now = millis();
+          uint32_t offline_to = (uint32_t) id(host_offline_timeout_seconds).state;
+          if (offline_to < 3U) offline_to = 3U;
+          const uint32_t last_rx = id(host_serial_last_ms);
+          if (last_rx != 0U && (uint32_t)(now - last_rx) >= (offline_to * 1000U)) link = "offline";
+          else if (id(hb1_proto_seen)) link = "hb1_online";
+          else link = "serial_online";
+        }
+      }
+
+      std::string host = id(host_name_last);
+      if (host.empty()) host = "host";
+      return host + " | " + mode + " | " + link;
+    update_interval: 1s
+    web_server:
+      sorting_group_id: ws_group_host_bridge_portal
+      sorting_weight: 5
+
+  - platform: template
+    id: portal_config_version
+    name: "Display Config Version"
+    entity_category: diagnostic
+    lambda: |-
+      return std::string("${DISPLAY_CFG_VERSION}");
+    update_interval: 60s
+    web_server:
+      sorting_group_id: ws_group_host_bridge_portal
+      sorting_weight: 10
+
+  - platform: template
+    id: diag_last_reset_reason
+    name: "Last Reset Reason"
+    entity_category: diagnostic
+    lambda: |-
+      return id(esp_boot_reset_reason);
+    update_interval: 5s
+    web_server:
+      sorting_group_id: ws_group_device_diagnostics
+      sorting_weight: 10
+
+  - platform: template
+    id: diag_host_link_state
+    name: "Host Link State"
+    entity_category: diagnostic
+    lambda: |-
+      if (!id(boot_hidden)) return std::string("booting");
+      if (!id(host_serial_seen)) return std::string("never_seen");
+      if (id(display_sleeping)) return std::string("sleeping");
+      const uint32_t now = millis();
+      uint32_t offline_to = (uint32_t) id(host_offline_timeout_seconds).state;
+      if (offline_to < 3U) offline_to = 3U;
+      const uint32_t last_rx = id(host_serial_last_ms);
+      if (last_rx != 0U && (uint32_t)(now - last_rx) >= (offline_to * 1000U)) return std::string("offline");
+      if (id(hb1_proto_seen)) return std::string("hb1_online");
+      return std::string("serial_online");
+    update_interval: 1s
+    web_server:
+      sorting_group_id: ws_group_host_bridge_portal
+      sorting_weight: 20
+
+  - platform: template
+    id: diag_host_mode
+    name: "Host Mode"
+    entity_category: diagnostic
+    lambda: |-
+      if (id(homeassistant_mode_enabled)) return std::string("homeassistant");
+      if (id(unraid_mode_enabled)) return std::string("unraid");
+      if (id(hb1_proto_seen)) return std::string("generic_hb1");
+      if (id(host_serial_seen)) return std::string("generic_serial");
+      return std::string("unknown");
+    update_interval: 5s
+    web_server:
+      sorting_group_id: ws_group_host_bridge_portal
+      sorting_weight: 40
+
+  - platform: template
+    id: portal_host_name
+    name: "Detected Host Name"
+    entity_category: diagnostic
+    lambda: |-
+      if (id(host_name_last).empty()) return std::string("unknown");
+      return id(host_name_last);
+    update_interval: 5s
+    web_server:
+      sorting_group_id: ws_group_host_bridge_portal
+      sorting_weight: 50
+
+  - platform: template
+    id: portal_wol_target
+    name: "Wake Target"
+    entity_category: diagnostic
+    lambda: |-
+      if (id(hb1_wol_mac).empty()) return std::string("unavailable");
+      if (!id(hb1_active_iface).empty()) {
+        return id(hb1_active_iface) + " | " + id(hb1_wol_mac);
+      }
+      return id(hb1_wol_mac);
+    update_interval: 5s
+    web_server:
+      sorting_group_id: ws_group_host_bridge_portal
+      sorting_weight: 60
+
+  - platform: template
+    id: gl_host_name
+    name: "Host Name"
+    internal: true
+    update_interval: never
+    on_value:
+      then:
+        - lambda: |-
+            id(host_name_last) = std::string(x.c_str());
+            id(host_name_last_ms) = millis();
+        - script.execute: sync_host_name_page
+
+  - platform: template
+    id: docker_containers_compact
+    name: "Host Docker Containers Compact"
+    internal: true
+    on_value:
+      then:
+        - lambda: |-
+            id(docker_last_ms) = millis();
+            id(docker_dirty) = true;
+
+  - platform: template
+    id: vms_guests_compact
+    name: "Host Virtual Machines Compact"
+    internal: true
+    on_value:
+      then:
+        - lambda: |-
+            id(vms_last_ms) = millis();
+            id(vms_dirty) = true;
+
+

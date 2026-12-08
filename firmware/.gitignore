@@ -1,0 +1,12 @@
+# Build trees and fetched components are rebuilt from sdkconfig.defaults and dependencies.lock.
+app/build*/
+app/build-host-tests/
+app/build-render/
+app/managed_components/
+app/sdkconfig
+app/sdkconfig.old
+# Every flashed image's ELF and binaries are archived here before the next build; kept out of git.
+app/elf-archive/
+__pycache__/
+# Release zips from tools/build_release.py.
+app/release/

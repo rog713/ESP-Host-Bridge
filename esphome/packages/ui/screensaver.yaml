@@ -1,0 +1,239 @@
+substitutions:
+  SS_W: "456"
+  SS_H: "280"
+  SS_X_OFFSET: "0"
+  SS_Y_OFFSET: "0"
+
+globals:
+  - id: ss_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: ss_active
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: ss_need_clear
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: ss_last_interaction_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: ss_particles_buf
+    type: std::array<uint32_t, 10000>
+    restore_value: no
+
+number:
+  - platform: template
+    name: "Screensaver Timeout (s)"
+    id: ss_timeout_seconds
+    entity_category: config
+    min_value: 10
+    max_value: 3600
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: ${screensaver_timeout_default}
+    web_server:
+      sorting_group_id: ws_group_device_settings
+      sorting_weight: 20
+
+  - platform: template
+    name: "Screensaver Particle Count"
+    id: ss_particles_count
+    min_value: 10
+    max_value: 500
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: 90
+    web_server:
+      sorting_group_id: ws_group_device_settings
+      sorting_weight: 55
+
+interval:
+  - interval: 33ms
+    then:
+      - lambda: |-
+          if (!id(ss_active)) return;
+          if (!id(ss_canvas)) return;
+
+          auto rnd = []() -> uint32_t { return esp_random(); };
+          auto rnd_i = [&](int a, int b) -> int {
+            if (b <= a) return a;
+            return a + (int)(rnd() % (uint32_t)(b - a));
+          };
+
+          struct Particle {
+            float x;
+            float y;
+            float angle;
+            float speed;
+            float phase;
+            int16_t pcx;
+            int16_t pcy;
+            uint8_t size;
+            uint8_t color;
+            uint8_t pr;
+            uint8_t prev_drawn;
+            uint8_t active;
+          };
+
+          auto *p = reinterpret_cast<Particle*>(id(ss_particles_buf).data());
+          const int MAX_PARTICLES = 500;
+          int N = (int) id(ss_particles_count).state;
+          if (N < 1) N = 1;
+          if (N > MAX_PARTICLES) N = MAX_PARTICLES;
+          const uint32_t now = millis();
+          uint32_t last = id(ss_last_ms);
+          if (last == 0) last = now;
+          id(ss_last_ms) = now;
+
+          float dt = (float) (now - last) / 1000.0f;
+          if (dt < 0.001f) dt = 0.001f;
+          if (dt > 0.050f) dt = 0.050f;
+
+          if (id(ss_need_clear)) {
+            lv_canvas_fill_bg(id(ss_canvas), lv_color_black(), LV_OPA_COVER);
+            for (int i = 0; i < MAX_PARTICLES; i++) {
+              p[i].prev_drawn = 0;
+              p[i].active = 0;
+            }
+            id(ss_need_clear) = false;
+          }
+
+          const float TAU = 6.2831853f;
+          const float PI = 3.1415926f;
+          const float time_s = (float)now * 0.001f;
+
+          const uint8_t pr_[3] = {0x00, 0x0A, 0x64};
+          const uint8_t pg_[3] = {0x7A, 0x12, 0x0C};
+          const uint8_t pb_[3] = {0xFF, 0xFF, 0x96};
+
+          auto spawn = [&](int i) {
+            const int margin = 16;
+            p[i].x = (float) rnd_i(margin, ${SS_W} - margin);
+            p[i].y = (float) rnd_i(margin, ${SS_H} - margin);
+            p[i].angle = ((float)(rnd() & 1023U) / 1023.0f) * TAU;
+            p[i].speed = 42.0f + ((float)(rnd() % 120U) * 0.35f);
+            p[i].phase = ((float)((rnd() >> 10) & 1023U) / 1023.0f) * TAU;
+            p[i].size = (uint8_t) rnd_i(2, 8);
+            p[i].color = (uint8_t) rnd_i(0, 3);
+            p[i].pcx = 0;
+            p[i].pcy = 0;
+            p[i].pr = 0;
+            p[i].prev_drawn = 0;
+            p[i].active = 1;
+          };
+
+          auto wrap_angle = [&](float a) -> float {
+            while (a > PI) a -= TAU;
+            while (a < -PI) a += TAU;
+            return a;
+          };
+
+          for (int i = 0; i < N; i++) {
+            if (!p[i].active) spawn(i);
+          }
+
+          lv_draw_rect_dsc_t d;
+          lv_draw_rect_dsc_init(&d);
+          d.border_width = 0;
+          d.shadow_width = 0;
+          d.bg_opa = LV_OPA_COVER;
+
+          lv_draw_rect_dsc_t e;
+          lv_draw_rect_dsc_init(&e);
+          e.border_width = 0;
+          e.shadow_width = 0;
+          e.bg_opa = LV_OPA_COVER;
+          e.bg_color = lv_color_black();
+          e.radius = 0;
+
+          // Clear previously drawn particles that are now outside active count.
+          for (int i = N; i < MAX_PARTICLES; i++) {
+            if (!p[i].prev_drawn) continue;
+            int rr2 = (int)p[i].pr + 2;
+            if (rr2 < 1) rr2 = 1;
+            lv_canvas_draw_rect(id(ss_canvas),
+                                (int)p[i].pcx - rr2, (int)p[i].pcy - rr2,
+                                rr2 * 2, rr2 * 2,
+                                &e);
+            p[i].prev_drawn = 0;
+          }
+
+          for (int i = 0; i < N; i++) {
+            if (p[i].prev_drawn) {
+              int rr2 = (int)p[i].pr + 2;
+              if (rr2 < 1) rr2 = 1;
+
+              lv_canvas_draw_rect(id(ss_canvas),
+                                  (int)p[i].pcx - rr2, (int)p[i].pcy - rr2,
+                                  rr2 * 2, rr2 * 2,
+                                  &e);
+              p[i].prev_drawn = 0;
+            }
+
+            const float nx = p[i].x / (float)${SS_W};
+            const float ny = p[i].y / (float)${SS_H};
+            const float flow_a =
+                sinf((nx * 5.1f) + (time_s * 0.54f) + p[i].phase) * 0.70f +
+                cosf((ny * 4.4f) - (time_s * 0.31f) + p[i].phase * 0.7f) * 0.45f;
+            const float target_angle = flow_a;
+            const float delta = wrap_angle(target_angle - p[i].angle);
+            p[i].angle += delta * std::min(1.0f, dt * 1.7f);
+
+            const float vx = cosf(p[i].angle) * p[i].speed;
+            const float vy = sinf(p[i].angle) * p[i].speed;
+            p[i].x += vx * dt;
+            p[i].y += vy * dt;
+
+            const float wrap_margin = 28.0f;
+            if (p[i].x < -wrap_margin) {
+              p[i].x = ${SS_W} + wrap_margin;
+            } else if (p[i].x > ${SS_W} + wrap_margin) {
+              p[i].x = -wrap_margin;
+            }
+            if (p[i].y < -wrap_margin) {
+              p[i].y = ${SS_H} + wrap_margin;
+            } else if (p[i].y > ${SS_H} + wrap_margin) {
+              p[i].y = -wrap_margin;
+            }
+
+            const float pulse = 0.38f + 0.62f * (0.5f + 0.5f * sinf(time_s + p[i].phase * 2.3f));
+            const int r = (int)p[i].size;
+
+            const int cx = (int)p[i].x + ${SS_X_OFFSET};
+            const int cy = (int)p[i].y + ${SS_Y_OFFSET};
+
+            if (cx + r < 0 || cx - r >= ${SS_W} || cy + r < 0 || cy - r >= ${SS_H}) continue;
+
+            const int idx = (int)(p[i].color % 3);
+            uint8_t rr = (uint8_t)((float)pr_[idx] * pulse);
+            uint8_t gg = (uint8_t)((float)pg_[idx] * pulse);
+            uint8_t bb = (uint8_t)((float)pb_[idx] * pulse);
+
+            if (rr < 6 && gg < 6 && bb < 6) {
+              p[i].prev_drawn = 0;
+              continue;
+            }
+
+            d.bg_color = lv_color_make(rr, gg, bb);
+            d.radius   = r;
+
+            lv_canvas_draw_rect(id(ss_canvas),
+                                cx - r, cy - r,
+                                r * 2, r * 2,
+                                &d);
+
+            p[i].pcx = (int16_t)cx;
+            p[i].pcy = (int16_t)cy;
+            p[i].pr  = (uint8_t)((r > 255) ? 255 : r);
+            p[i].prev_drawn = 1;
+          }

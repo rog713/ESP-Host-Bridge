@@ -1,0 +1,221 @@
+{
+  "about": "T=AI and T=AICAP vectors; see contracts/hb1/README.md. ai: build_hb1_ai_frame(status, seq, uptime_s, vision_ok) must give line. aicap: build_hb1_aicap_frame(event, seq) must give line. The status has the shape Keystone v0.1.2 builds (app.py get_status); addresses are documentation ranges.",
+  "ai": [
+    {
+      "name": "v012_running",
+      "seq": 21,
+      "status": {
+        "app": "Keystone",
+        "version": "0.1.2",
+        "mac": "02:00:00:00:00:02",
+        "advertiseIp": "192.0.2.20",
+        "controllerHost": "192.0.2.1",
+        "control": {
+          "adopted": true,
+          "connected": true,
+          "connections": 1,
+          "lastError": null,
+          "consoleName": "Console | Lab",
+          "protectVersion": "7.4.114",
+          "commands": {
+            "recognizeKeyFrames": 412
+          }
+        },
+        "search": {
+          "connected": true,
+          "lastError": null,
+          "queriesServed": 17,
+          "imageQueriesServed": 3,
+          "semanticIndex": {
+            "ready": true,
+            "supported": true
+          }
+        },
+        "aiport": {
+          "enabled": false
+        },
+        "worker": {
+          "queued": 2,
+          "active": 1,
+          "completed": 398,
+          "failed": 5,
+          "captionConsecutiveFailed": 0,
+          "captionLastError": null,
+          "captionLastErrorAt": null,
+          "captionLastSuccessAt": 1796400000000,
+          "avgLatencyMs": 4210,
+          "lastLatencyMs": 3875
+        },
+        "vision": {
+          "provider": "openai",
+          "model": "qwen2.5-vl-7b/q4",
+          "baseUrl": "http://192.0.2.30:8080/v1",
+          "frameLayout": "grid",
+          "maxFrames": 4
+        },
+        "cameras": {
+          "cam1": "Camera 1"
+        },
+        "acceleration": {
+          "provider": "auto",
+          "activeProviders": {
+            "embeddingsVision": "OpenVINOExecutionProvider",
+            "embeddingsText": "CPUExecutionProvider"
+          }
+        }
+      },
+      "uptime_s": 93784,
+      "vision_ok": true,
+      "line": "HB1|T=AI|SEQ=21|ADOPT=1|CONSOLE=Q29uc29sZSB8IExhYg==|PROTECT=1|VER=0.1.2|UP=93784|VLM=1|VLMNAME=cXdlbjIuNS12bC03Yi9xNA==|CAPOK=398|CAPFAIL=5|CAPAVG=4210|CAPLAST=3875|QUEUE=2|SEARCH=20|IDX=1|PROC=ZW1iZWRkaW5nc1RleHQ6Q1BVRXhlY3V0aW9uUHJvdmlkZXI7ZW1iZWRkaW5nc1Zpc2lvbjpPcGVuVklOT0V4ZWN1dGlvblByb3ZpZGVy"
+    },
+    {
+      "name": "v012_vision_offline",
+      "seq": 22,
+      "status": {
+        "app": "Keystone",
+        "version": "0.1.2",
+        "mac": "02:00:00:00:00:02",
+        "advertiseIp": "192.0.2.20",
+        "controllerHost": "192.0.2.1",
+        "control": {
+          "adopted": true,
+          "connected": false,
+          "connections": 1,
+          "lastError": null,
+          "consoleName": "Console | Lab",
+          "protectVersion": "7.4.114",
+          "commands": {
+            "recognizeKeyFrames": 412
+          }
+        },
+        "search": {
+          "connected": true,
+          "lastError": null,
+          "queriesServed": 17,
+          "imageQueriesServed": 3,
+          "semanticIndex": {
+            "ready": true,
+            "supported": true
+          }
+        },
+        "aiport": {
+          "enabled": false
+        },
+        "worker": {
+          "queued": 2,
+          "active": 1,
+          "completed": 398,
+          "failed": 5,
+          "captionConsecutiveFailed": 6,
+          "captionLastError": "connect timeout",
+          "captionLastErrorAt": null,
+          "captionLastSuccessAt": 1796400000000,
+          "avgLatencyMs": 4210,
+          "lastLatencyMs": 3875
+        },
+        "vision": {
+          "provider": "openai",
+          "model": "qwen2.5-vl-7b/q4",
+          "baseUrl": "http://192.0.2.30:8080/v1",
+          "frameLayout": "grid",
+          "maxFrames": 4
+        },
+        "cameras": {
+          "cam1": "Camera 1"
+        },
+        "acceleration": {
+          "provider": "auto",
+          "activeProviders": {
+            "embeddingsVision": "OpenVINOExecutionProvider",
+            "embeddingsText": "CPUExecutionProvider"
+          }
+        }
+      },
+      "uptime_s": 93814,
+      "vision_ok": false,
+      "line": "HB1|T=AI|SEQ=22|ADOPT=1|CONSOLE=Q29uc29sZSB8IExhYg==|PROTECT=0|VER=0.1.2|UP=93814|VLM=0|VLMNAME=cXdlbjIuNS12bC03Yi9xNA==|CAPOK=398|CAPFAIL=5|CAPAVG=4210|CAPLAST=3875|QUEUE=2|SEARCH=20|IDX=1|PROC=ZW1iZWRkaW5nc1RleHQ6Q1BVRXhlY3V0aW9uUHJvdmlkZXI7ZW1iZWRkaW5nc1Zpc2lvbjpPcGVuVklOT0V4ZWN1dGlvblByb3ZpZGVy"
+    },
+    {
+      "name": "empty_status",
+      "seq": 23,
+      "status": {},
+      "uptime_s": null,
+      "vision_ok": null,
+      "line": "HB1|T=AI|SEQ=23|ADOPT=|CONSOLE=|PROTECT=|VER=|UP=|VLM=|VLMNAME=|CAPOK=|CAPFAIL=|CAPAVG=|CAPLAST=|QUEUE=|SEARCH=|IDX=|PROC="
+    },
+    {
+      "name": "wrong_types",
+      "seq": 24,
+      "status": {
+        "version": 2,
+        "control": "up",
+        "worker": {
+          "completed": true,
+          "failed": -1,
+          "queued": "3"
+        },
+        "search": {
+          "queriesServed": 4
+        }
+      },
+      "uptime_s": null,
+      "vision_ok": null,
+      "line": "HB1|T=AI|SEQ=24|ADOPT=|CONSOLE=|PROTECT=|VER=|UP=|VLM=|VLMNAME=|CAPOK=|CAPFAIL=|CAPAVG=|CAPLAST=|QUEUE=|SEARCH=4|IDX=|PROC="
+    }
+  ],
+  "aicap": [
+    {
+      "name": "caption",
+      "seq": 31,
+      "event": {
+        "timestamp": 1796400123456,
+        "cameraId": "cam1",
+        "cameraName": "Camera 1",
+        "eventId": "66a1f0c2e4b0a1b2c3d4e5f6",
+        "description": "A person walks a dog past the gate.",
+        "tags": [
+          "person",
+          "dog"
+        ],
+        "elapsedMs": 3875
+      },
+      "line": "HB1|T=AICAP|SEQ=31|ID=66a1f0c2e4b0a1b2c3d4e5f6|TS=1796400123|CAM=Q2FtZXJhIDE=|DESC=QSBwZXJzb24gd2Fsa3MgYSBkb2cgcGFzdCB0aGUgZ2F0ZS4=|TAGS=cGVyc29uLCBkb2c=|MS=3875"
+    },
+    {
+      "name": "caption_with_pipe_and_slash",
+      "seq": 32,
+      "event": {
+        "timestamp": 1796400200000,
+        "cameraId": "cam2",
+        "eventId": "66a1f0c2e4b0a1b2c3d4e5f7",
+        "description": "Car | van / truck in drive",
+        "tags": [
+          "vehicle"
+        ],
+        "elapsedMs": 4102
+      },
+      "line": "HB1|T=AICAP|SEQ=32|ID=66a1f0c2e4b0a1b2c3d4e5f7|TS=1796400200|CAM=Y2FtMg==|DESC=Q2FyIHwgdmFuIC8gdHJ1Y2sgaW4gZHJpdmU=|TAGS=dmVoaWNsZQ==|MS=4102"
+    },
+    {
+      "name": "long_description_cut",
+      "seq": 33,
+      "event": {
+        "timestamp": 1796400300000,
+        "cameraName": "Camera 1",
+        "eventId": "66a1f0c2e4b0a1b2c3d4e5f8",
+        "description": "A person in a dark coat walks up the path, stops at the door and leaves a parcel. A person in a dark coat walks up the path, stops at the door and leaves a parcel. A person in a dark coat walks up the path, stops at the door and leaves a parcel. A person in a dark coat walks up the path, stops at the door and leaves a parcel. A person in a dark coat walks up the path, stops at the door and leaves a parcel. ",
+        "tags": [],
+        "elapsedMs": 5000
+      },
+      "line": "HB1|T=AICAP|SEQ=33|ID=66a1f0c2e4b0a1b2c3d4e5f8|TS=1796400300|CAM=Q2FtZXJhIDE=|DESC=QSBwZXJzb24gaW4gYSBkYXJrIGNvYXQgd2Fsa3MgdXAgdGhlIHBhdGgsIHN0b3BzIGF0IHRoZSBkb29yIGFuZCBsZWF2ZXMgYSBwYXJjZWwuIEEgcGVyc29uIGluIGEgZGFyayBjb2F0IHdhbGtzIHVwIHRoZSBwYXRoLCBzdG9wcyBhdCB0aGUgZG9vciBhbmQgbGVhdmVzIGEgcGFyY2VsLiBBIHBlcnNvbiBpbiBhIGRhcmsgY29hdCB3YWxrcyB1cCB0aGUgcGF0aCwgc3RvcHMgYXQgdGhlIGRvb3IgYW5kIGxlYXZlcyBhIHBhcmNlbC4gQSBwZXJzb24gaW4gYSBkYXJrIGNvYXQgd2Fsa3MgdXAgdA==|TAGS=|MS=5000"
+    },
+    {
+      "name": "missing_fields",
+      "seq": 34,
+      "event": {
+        "eventId": "66a1f0c2e4b0a1b2c3d4e5f9"
+      },
+      "line": "HB1|T=AICAP|SEQ=34|ID=66a1f0c2e4b0a1b2c3d4e5f9|TS=|CAM=|DESC=|TAGS=|MS="
+    }
+  ]
+}
