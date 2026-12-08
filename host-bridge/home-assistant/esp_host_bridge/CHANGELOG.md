@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.1.1
+
+- The add-on asks Home Assistant for the manager role instead of admin: everything it uses (the add-on list, starting
+  and stopping add-ons, host restart and shutdown) is allowed to manager. Home Assistant's security rating goes from 4
+  to 5.
+
 ## 5.1.0
 
 - Firmware tab: First install moves a display from ESPHome to Host Key firmware (hold BOOT while plugging it in).

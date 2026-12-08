@@ -1,3 +1,8 @@
+# Host Bridge 5.1.1
+
+- Home Assistant add-on: the manager role instead of admin, which is all it uses. Its security rating goes from 4 to 5.
+  Nothing else changed; Mac, Ubuntu and Unraid installs can stay on 5.1.0.
+
 # Host Bridge 5.1.0
 
 - **First install** in the Firmware tab moves a display from ESPHome to Host Key firmware. Unplug the display, hold its

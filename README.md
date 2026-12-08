@@ -7,7 +7,7 @@ page handles setup, page layout and firmware updates.
 
 ![Three Host Key displays in a rack](images/pi-key-enclosure-photo.jpg)
 
-The current release is **Host Bridge 5.1.0** and **Host Key firmware 1.1.0**, built on ESP-IDF instead of ESPHome.
+The current release is **Host Bridge 5.1.1** and **Host Key firmware 1.1.0**, built on ESP-IDF instead of ESPHome.
 See [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md) for what changed.
 
 ## Why ESP-IDF

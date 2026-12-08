@@ -14,7 +14,7 @@ if [[ "${EUID}" -ne 0 && "${DRY_RUN}" != "1" ]]; then
 fi
 
 SERVICE_NAME="esp-host-bridge"
-APP_VERSION="${ESP_HOST_BRIDGE_VERSION:-5.1.0}"
+APP_VERSION="${ESP_HOST_BRIDGE_VERSION:-5.1.1}"
 INSTALL_DIR="${ESP_HOST_BRIDGE_INSTALL_DIR:-/opt/esp-host-bridge}"
 DATA_DIR="${INSTALL_DIR}/data"
 VENV_DIR="${INSTALL_DIR}/.venv"
