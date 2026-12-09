@@ -5,7 +5,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "host-bridge/core"))
 from esp_host_bridge.runtime import build_hb1_frame
-from esp_host_bridge.hb1_keystone import build_hb1_ai_frame, build_hb1_aicap_frame
 from esp_host_bridge import hb1_shot
 
 out = ROOT / "contracts/hb1/vectors"
@@ -37,8 +36,8 @@ parse = [parse_case(c["name"], c["line"], c["type"],
 parse += [
     parse_case("prefix_keys", "HB1|T=SYS|SEQ=1|DISKTAV=1|DISK=41.0|TEMPAV=0|TEMP=", "SYS",
                {"SEQ": "1", "DISKTAV": "1", "DISK": "41.0", "TEMPAV": "0", "TEMP": ""}, ["CPU", "DISKT", "TEMPA"]),
-    parse_case("value_holds_equals", "HB1|T=AICAP|SEQ=9|DESC=YQ==|TAGS=", "AICAP",
-               {"SEQ": "9", "DESC": "YQ==", "TAGS": ""}, ["CAM"]),
+    parse_case("value_holds_equals", "HB1|T=ACK|SEQ=9|MSG=YQ==|OK=", "ACK",
+               {"SEQ": "9", "MSG": "YQ==", "OK": ""}, ["ID"]),
     parse_case("view_from_display", "HB1|T=VIEW|PAGE=DOCKER", "VIEW", {"PAGE": "DOCKER"}, ["SEQ"]),
     parse_case("dev_from_display",
                "HB1|T=DEV|PROTO=2|FW=0.1.0|BUILD=0123456789abcdef|HW=ws-amoled-164|SLOT=ota_0|IMG=valid|RESET=POWERON|BOOT=0A1B2C3D|RXMAX=4096|CAPS=update,settings,wifi",
@@ -116,58 +115,6 @@ frames = {
 }
 (out / "frames.json").write_text(json.dumps(frames, indent=2, ensure_ascii=False) + "\n")
 
-status_v012 = {
-    "app": "Keystone", "version": "0.1.2", "mac": "02:00:00:00:00:02", "advertiseIp": "192.0.2.20",
-    "controllerHost": "192.0.2.1",
-    "control": {"adopted": True, "connected": True, "connections": 1, "lastError": None,
-                "consoleName": "Console | Lab", "protectVersion": "7.4.114", "commands": {"recognizeKeyFrames": 412}},
-    "search": {"connected": True, "lastError": None, "queriesServed": 17, "imageQueriesServed": 3,
-               "semanticIndex": {"ready": True, "supported": True}},
-    "aiport": {"enabled": False},
-    "worker": {"queued": 2, "active": 1, "completed": 398, "failed": 5, "captionConsecutiveFailed": 0,
-               "captionLastError": None, "captionLastErrorAt": None, "captionLastSuccessAt": 1796400000000,
-               "avgLatencyMs": 4210, "lastLatencyMs": 3875},
-    "vision": {"provider": "openai", "model": "qwen2.5-vl-7b/q4", "baseUrl": "http://192.0.2.30:8080/v1",
-               "frameLayout": "grid", "maxFrames": 4},
-    "cameras": {"cam1": "Camera 1"},
-    "acceleration": {"provider": "auto", "activeProviders": {"embeddingsVision": "OpenVINOExecutionProvider",
-                                                             "embeddingsText": "CPUExecutionProvider"}},
-}
-status_offline = {**status_v012, "control": {**status_v012["control"], "connected": False},
-                  "worker": {**status_v012["worker"], "captionConsecutiveFailed": 6, "captionLastError": "connect timeout"}}
-ai = [
-    {"name": "v012_running", "seq": 21, "status": status_v012, "uptime_s": 93784, "vision_ok": True},
-    {"name": "v012_vision_offline", "seq": 22, "status": status_offline, "uptime_s": 93814, "vision_ok": False},
-    {"name": "empty_status", "seq": 23, "status": {}, "uptime_s": None, "vision_ok": None},
-    {"name": "wrong_types", "seq": 24, "status": {"version": 2, "control": "up", "worker": {"completed": True, "failed": -1, "queued": "3"},
-                                                  "search": {"queriesServed": 4}}, "uptime_s": None, "vision_ok": None},
-]
-for c in ai:
-    c["line"] = build_hb1_ai_frame(c["status"], c["seq"], uptime_s=c["uptime_s"], vision_ok=c["vision_ok"]).rstrip("\n")
-
-long_desc = "A person in a dark coat walks up the path, stops at the door and leaves a parcel. " * 5
-aicap = [
-    {"name": "caption", "seq": 31, "event": {"timestamp": 1796400123456, "cameraId": "cam1", "cameraName": "Camera 1",
-                                             "eventId": "66a1f0c2e4b0a1b2c3d4e5f6", "description": "A person walks a dog past the gate.",
-                                             "tags": ["person", "dog"], "elapsedMs": 3875}},
-    {"name": "caption_with_pipe_and_slash", "seq": 32, "event": {"timestamp": 1796400200000, "cameraId": "cam2",
-                                             "eventId": "66a1f0c2e4b0a1b2c3d4e5f7", "description": "Car | van / truck in drive",
-                                             "tags": ["vehicle"], "elapsedMs": 4102}},
-    {"name": "long_description_cut", "seq": 33, "event": {"timestamp": 1796400300000, "cameraName": "Camera 1",
-                                             "eventId": "66a1f0c2e4b0a1b2c3d4e5f8", "description": long_desc,
-                                             "tags": [], "elapsedMs": 5000}},
-    {"name": "missing_fields", "seq": 34, "event": {"eventId": "66a1f0c2e4b0a1b2c3d4e5f9"}},
-]
-for c in aicap:
-    c["line"] = build_hb1_aicap_frame(c["event"], c["seq"]).rstrip("\n")
-
-keystone = {
-    "about": "T=AI and T=AICAP vectors; see contracts/hb1/README.md. ai: build_hb1_ai_frame(status, seq, uptime_s, "
-             "vision_ok) must give line. aicap: build_hb1_aicap_frame(event, seq) must give line. The status has the "
-             "shape Keystone v0.1.2 builds (app.py get_status); addresses are documentation ranges.",
-    "ai": ai, "aicap": aicap,
-}
-(out / "keystone.json").write_text(json.dumps(keystone, indent=2, ensure_ascii=False) + "\n")
 # ---- Screenshots (README "Screenshots") ----
 def rle_case(name, pixels):
     return {"name": name, "pixels": pixels, "coded": hb1_shot.encode_row(pixels).hex()}

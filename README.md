@@ -23,8 +23,6 @@ The display used to run ESPHome. Moving to Espressif's own ESP-IDF fixed the thi
 - **Crash records.** If the display crashes, Host Bridge saves what happened so it can be fixed.
 - **Nothing exposed on the network.** The display has no web page or API of its own. It only shows what Host Bridge
   sends over USB.
-- **The page editor.** The web page draws the display's pages with the display's own code, so what you arrange is
-  exactly what it shows.
 
 ## What you need
 
@@ -46,7 +44,6 @@ The display used to run ESPHome. Moving to Espressif's own ESP-IDF fixed the thi
 
 - **Host telemetry:** CPU, memory, temperatures, network, disk and uptime.
 - **Docker containers and VMs:** lists, with start, stop and restart from the display.
-- **HOME pages:** up to four, arranged by drag and drop in the web page's Pages tab.
 - **Wake the host:** when the host is off, tap Wake on the display.
 - **Display updates** from the Host Bridge web page.
 
@@ -74,8 +71,37 @@ curl -fsSL https://raw.githubusercontent.com/rog713/Host-Bridge/main/host-bridge
 
 **Home Assistant:** add the repository `https://github.com/rog713/Host-Bridge-Addon` and install ESP Host Bridge.
 
-Then open `http://<host>:8654`, set the password, pick the display's serial port in Setup (or leave it blank to find it
-by itself) and start the agent. Installer options and service commands: [host-bridge/core/README.md](host-bridge/core/README.md).
+Installer options and service commands: [host-bridge/core/README.md](host-bridge/core/README.md).
+
+## Set up
+
+1. Open `http://<host>:8654` and set the password.
+2. **Setup › Connection:** plug in the display with a USB data cable. Leave **Serial Port** blank and Host Bridge finds
+   the display by itself. Or pick it under **Detected Ports**, click **Use Port**, then **Save + Restart**.
+   **Detected** under the field means the display is there.
+
+   <img src="images/webui-setup-serial.jpg" width="500" alt="Setup, Connection: the serial port">
+
+3. **Setup › Workloads** (optional): shows Docker containers and VMs on the display, with start, stop and restart.
+   - **Docker:** tick **Docker Polling**. Host Bridge lists the Docker sockets it finds. Pick one, click
+     **Use Socket**, then **Save + Restart**.
+   - **Virtual Machines:** tick **VM Polling**. Host Bridge finds `virsh` and its URI (usually `qemu:///system`).
+     Pick them, click **Use Binary** and **Use URI**, then **Save + Restart**.
+
+   | Docker | Virtual Machines |
+   |:-:|:-:|
+   | <img src="images/webui-docker.jpg" width="400" alt="Setup, Workloads: Docker"> | <img src="images/webui-vms.jpg" width="400" alt="Setup, Workloads: Virtual Machines"> |
+
+4. **Firmware › Wake Host network** (optional): enter the Wi-Fi name and password and click **Save network**. The
+   display joins this Wi-Fi only to wake the host from its HOST OFFLINE screen. The password stays on the display and
+   is never shown.
+
+   <img src="images/webui-wake-wifi.jpg" width="500" alt="Firmware: the Wake Host network">
+
+5. **Firmware › Display settings:** brightness, screensaver and sleep times, and how long before HOST OFFLINE shows.
+   The **Display** card above it shows the firmware version and the Wi-Fi status.
+
+   <img src="images/webui-firmware-display.jpg" width="500" alt="Firmware: the display and its settings">
 
 ## Enclosure
 

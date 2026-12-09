@@ -13,7 +13,6 @@ extern "C" {
 
 #define HK_HIST_LEN 48          // one sample a second, so graphs span 48 s
 #define HK_WORK_MAX 32          // items parsed per list; the UI shows the first 10
-#define HK_CAPTIONS_MAX 10      // newest Keystone captions kept
 
 #define HK_METRIC_STALE_MS 15000ULL
 #define HK_WORK_STALE_MS 30000ULL
@@ -79,27 +78,6 @@ typedef struct {
     uint32_t generation;       // moves on every ACK
 } hk_ack_t;
 
-// Keystone status (T=AI). Flags are -1 unknown, 0, 1; numbers are -1 unknown.
-typedef struct {
-    bool has;
-    uint64_t at_ms;
-    int8_t adopted, protect, vision_ok, index_ready;
-    char console[96];
-    char version[24];
-    char vision_model[96];
-    char processors[192];
-    int64_t uptime_s, captions_ok, captions_failed, caption_avg_ms, caption_last_ms, queue, searches;
-} hk_ai_t;
-
-typedef struct {
-    char id[65];
-    uint32_t ts;              // Unix seconds, 0 unknown
-    int32_t ms;               // caption time, -1 unknown
-    char camera[64 * 4 + 1];  // UTF-8, up to 64 characters
-    char desc[280 * 4 + 1];   // up to 280 characters
-    char tags[200 * 4 + 1];   // up to 200 characters
-} hk_caption_t;
-
 typedef struct {
     // The link
     bool host_seen;              // any line has arrived since boot
@@ -138,12 +116,6 @@ typedef struct {
     hk_docker_item_t docker[HK_WORK_MAX];
     hk_vm_item_t vms[HK_WORK_MAX];
 
-    // Keystone
-    hk_ai_t ai;
-    hk_caption_t captions[HK_CAPTIONS_MAX];   // newest first
-    int caption_count;
-    uint32_t captions_generation;
-
     // Commands (version 2)
     hk_ack_t ack;
 } hk_state_t;
@@ -159,8 +131,6 @@ enum {
     HK_CH_METRICS = 1 << 6,
     HK_CH_DOCKER = 1 << 7,
     HK_CH_VMS = 1 << 8,
-    HK_CH_AI = 1 << 9,
-    HK_CH_CAPTIONS = 1 << 10,
     HK_CH_ACK = 1 << 11,         // an ACK arrived (s->ack)
 };
 

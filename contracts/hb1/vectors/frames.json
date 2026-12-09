@@ -563,15 +563,15 @@
     },
     {
       "name": "value_holds_equals",
-      "line": "HB1|T=AICAP|SEQ=9|DESC=YQ==|TAGS=",
-      "type": "AICAP",
+      "line": "HB1|T=ACK|SEQ=9|MSG=YQ==|OK=",
+      "type": "ACK",
       "fields": {
         "SEQ": "9",
-        "DESC": "YQ==",
-        "TAGS": ""
+        "MSG": "YQ==",
+        "OK": ""
       },
       "missing": [
-        "CAM"
+        "ID"
       ]
     },
     {

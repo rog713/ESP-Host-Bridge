@@ -1,13 +1,12 @@
 """Runs the HB1 contract vectors (contracts/hb1/vectors) against both halves of the link.
 
-The Python half: build_hb1_frame and parse_hb1_line from runtime.py, and the Keystone frame builders. The C half:
+The Python half: build_hb1_frame and parse_hb1_line from runtime.py. The C half:
 the display's parser, firmware/app/main/link/hb1.c, compiled here with the Mac's C compiler and called through
 ctypes (skipped where there is no compiler or no firmware tree, as in the packaged copies).
 """
 
 from __future__ import annotations
 
-import base64
 import ctypes
 import json
 import shutil
@@ -17,13 +16,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from esp_host_bridge.hb1_keystone import (
-    CAMERA_MAX_CHARS,
-    DESC_MAX_CHARS,
-    TAGS_MAX_CHARS,
-    build_hb1_ai_frame,
-    build_hb1_aicap_frame,
-)
 from esp_host_bridge.runtime import build_hb1_frame, parse_hb1_line
 
 REPO = Path(__file__).resolve().parents[3]
@@ -35,21 +27,10 @@ def _load(name: str) -> dict:
     return json.loads((VECTORS / name).read_text(encoding="utf-8"))
 
 
-def _fields(line: str) -> dict:
-    parsed = parse_hb1_line(line)
-    assert parsed is not None, line
-    return parsed[1]
-
-
-def _b64(value: str) -> str:
-    return base64.b64decode(value, validate=True).decode("utf-8") if value else ""
-
-
 @unittest.skipUnless(VECTORS.is_dir(), "contract vectors not in this tree")
 class Hb1PythonContractTests(unittest.TestCase):
     def setUp(self) -> None:
         self.frames = _load("frames.json")
-        self.keystone = _load("keystone.json")
 
     def test_builder_matches_vectors(self) -> None:
         for case in self.frames["build"]:
@@ -72,66 +53,6 @@ class Hb1PythonContractTests(unittest.TestCase):
         for case in self.frames["reject"] + self.frames["no_type"]:
             with self.subTest(case["name"]):
                 self.assertIsNone(parse_hb1_line(case["line"]))
-
-    def test_ai_frames_match_vectors(self) -> None:
-        for case in self.keystone["ai"]:
-            with self.subTest(case["name"]):
-                line = build_hb1_ai_frame(
-                    case["status"], case["seq"], uptime_s=case["uptime_s"], vision_ok=case["vision_ok"]
-                )
-                self.assertEqual(line, case["line"] + "\n")
-
-    def test_ai_text_fields_decode_to_the_source(self) -> None:
-        case = next(c for c in self.keystone["ai"] if c["name"] == "v012_running")
-        fields = _fields(case["line"])
-        status = case["status"]
-        self.assertEqual(_b64(fields["CONSOLE"]), status["control"]["consoleName"])
-        self.assertEqual(_b64(fields["VLMNAME"]), status["vision"]["model"])
-        providers = status["acceleration"]["activeProviders"]
-        self.assertEqual(
-            sorted(_b64(fields["PROC"]).split(";")), sorted(f"{role}:{name}" for role, name in providers.items())
-        )
-        self.assertEqual(fields["SEARCH"], str(status["search"]["queriesServed"] + status["search"]["imageQueriesServed"]))
-
-    def test_ai_missing_or_wrong_typed_fields_are_empty(self) -> None:
-        for name in ("empty_status", "wrong_types"):
-            with self.subTest(name):
-                case = next(c for c in self.keystone["ai"] if c["name"] == name)
-                fields = _fields(case["line"])
-                for key in ("ADOPT", "CONSOLE", "PROTECT", "VER", "UP", "VLM", "CAPOK", "CAPFAIL", "QUEUE", "IDX"):
-                    self.assertEqual(fields[key], "", key)
-
-    def test_aicap_frames_match_vectors(self) -> None:
-        for case in self.keystone["aicap"]:
-            with self.subTest(case["name"]):
-                self.assertEqual(build_hb1_aicap_frame(case["event"], case["seq"]), case["line"] + "\n")
-
-    def test_aicap_text_survives_exactly(self) -> None:
-        for case in self.keystone["aicap"]:
-            with self.subTest(case["name"]):
-                event = case["event"]
-                fields = _fields(case["line"])
-                description = event.get("description") or ""
-                self.assertEqual(_b64(fields["DESC"]), description[:DESC_MAX_CHARS])
-                camera = event.get("cameraName") or event.get("cameraId") or ""
-                self.assertEqual(_b64(fields["CAM"]), camera[:CAMERA_MAX_CHARS])
-                self.assertEqual(_b64(fields["TAGS"]), ", ".join(event.get("tags") or []))
-
-    def test_longest_keystone_frame_fits_the_display_line(self) -> None:
-        wide = "\U0001F600"  # four bytes in UTF-8, the worst case per character
-        event = {
-            "timestamp": 1796400000000,
-            "cameraName": wide * 200,
-            "eventId": "f" * 200,
-            "description": wide * 1000,
-            "tags": [wide * 50] * 20,
-            "elapsedMs": 999999,
-        }
-        line = build_hb1_aicap_frame(event, 4294967295)
-        self.assertLessEqual(len(line.encode("utf-8")) - 1, self.frames["rx_line_max"])
-        fields = _fields(line)
-        self.assertEqual(len(_b64(fields["DESC"])), DESC_MAX_CHARS)
-        self.assertEqual(len(_b64(fields["TAGS"])), TAGS_MAX_CHARS)
 
 
 def _compile_c_parser() -> "ctypes.CDLL | None":
@@ -167,7 +88,6 @@ class Hb1DisplayParserContractTests(unittest.TestCase):
         if cls.lib is None:
             raise unittest.SkipTest("no C compiler")
         cls.frames = _load("frames.json")
-        cls.keystone = _load("keystone.json")
 
     def _get(self, line: str, key: str, size: int = 8192):
         out = ctypes.create_string_buffer(size)
@@ -183,12 +103,6 @@ class Hb1DisplayParserContractTests(unittest.TestCase):
                     self.assertEqual(self._get(case["line"], key), (True, value), key)
                 for key in case["missing"]:
                     self.assertFalse(self._get(case["line"], key)[0], key)
-
-    def test_display_reads_keystone_frames(self) -> None:
-        for case in self.keystone["ai"] + self.keystone["aicap"]:
-            with self.subTest(case["name"]):
-                for key, value in _fields(case["line"]).items():
-                    self.assertEqual(self._get(case["line"], key), (True, value), key)
 
     def test_display_ignores_non_frames(self) -> None:
         for case in self.frames["reject"]:

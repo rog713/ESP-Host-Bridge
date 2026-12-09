@@ -38,22 +38,6 @@ older Host Bridges send `GENERIC` for both; a display treats a value it does not
 `DOCKEN`, `VMSEN` 1/0 · `DOCKTXT` items `name/state` joined by `;` · `VMSTXT` items `name/state/vcpus/mem_mib/label`
 joined by `;`. (These keep the ESPHome firmware's `/` separators; a name holding `/` is cut there. New fields will be b64.)
 
-**AI** (Keystone status; only to a display whose `DEV` lists `keystone` in `CAPS`). Every field may be empty, shown
-as a dash.
-`ADOPT` 1/0 · `CONSOLE` *b64* console name · `PROTECT` 1/0, the Protect control link is up · `VER` Keystone version ·
-`UP` seconds since the Keystone container started · `VLM` 1/0, the vision model answered its last health check ·
-`VLMNAME` *b64* model name · `CAPOK`, `CAPFAIL` captions written and failed · `CAPAVG`, `CAPLAST` caption time in ms ·
-`QUEUE` events waiting · `SEARCH` Find Anything searches served (text and image) · `IDX` 1/0, the search index is
-ready · `PROC` *b64* which processor each model runs on, `role:provider` pairs joined by `;`.
-
-**AICAP** (one caption; same rule as `AI`; only new event ids are sent, oldest first, so the newest arrives last)
-`ID` Keystone's event id, at most 64 characters · `TS` Unix seconds · `CAM` *b64* camera name, cut to 64 characters ·
-`DESC` *b64* the description, cut to 280 characters · `TAGS` *b64* tags joined by `, `, cut to 200 characters ·
-`MS` caption time in ms. (Cuts are in characters, before encoding.) The longest possible frame is about 3,050 bytes.
-
-The vectors' Keystone status has the shape of Keystone v0.1.2's `/api/status` as its source builds it (`app.py`
-`get_status`, `worker.py` `status`); a live read from the server replaces it in step 7, before the integration ships.
-
 **WAKE** (the Host Bridge page's "Wake Display"; only when `CAPS` lists `settings`): wakes the display from the
 screensaver or sleep as a touch would, and restarts its idle timers. No fields.
 
@@ -75,14 +59,14 @@ but the last is exactly `CHUNK` bytes (READY's).
 ## Display to host
 
 **VIEW** `PAGE` the page on screen: `HOME`, `DOCKER`, `VMS` today; the new firmware adds the others (`INFO_1`...,
-`SETTINGS_1`, `AI_STATUS`, `AI_CAPTIONS`). Sent on a page change, and every 3 s while the host has not acknowledged.
+`SETTINGS_1`). Sent on a page change, and every 3 s while the host has not acknowledged.
 
 **DEV** (new firmware only: who the display is; sent on the first host frame after boot, when `SESSION` changes, after an
 image confirms itself, and on `GET`)
 `PROTO=2` · `FW` public version · `BUILD` 16 hex digits of the image's ELF SHA-256 · `HW` board id · `SLOT` `ota_0`
 or `ota_1` · `IMG` `pending`, `valid` or `flashed` · `RESET` reset reason (`POWERON`, `SW`, `PANIC`, ...) · `BOOT` 8 hex
 digits, random per boot · `RXMAX` · `CAPS` comma list (`update`, `settings`, `wifi`, `screenshot`, `layout`, `homes`,
-`coredump`; later `keystone`) · `LAYOUT` (see "Layouts") · `CORE` 1/0 (see "Crash records").
+`coredump`) · `LAYOUT` (see "Layouts") · `CORE` 1/0 (see "Crash records").
 A display that never sends `DEV` is an ESPHome display: HB1 v1 frames only, lines up to 2048 bytes.
 
 **CFG** (the display's settings; sent after `SET`, `WIFI`, `GET WHAT=CFG`, a change made on screen, and with the
@@ -190,11 +174,11 @@ only to a host whose last `HELLO` had `PROTO=2`; to any other host it sends the 
 
 **HELLO, version 2 fields:** as version 1, plus `DEVBOOT=<the BOOT of the last DEV heard>` (from 0.7.4, how a new
 image knows the host hears it; see "The update exchange"), `PROTO=2` and `TIME=<Unix seconds, UTC>`, the host's clock (the display
-has none; it keeps the offset from its own uptime to show the times of captions and events). `TZ=<minutes east of UTC>`
-gives the host's local offset for showing them in local time.
+has none; it keeps the offset from its own uptime to show the time). `TZ=<minutes east of UTC>`
+gives the host's local offset for showing it in local time.
 
 **Host to display, version 2 cadence.** `HELLO` every 5 s and at once on a change. `SYS` every second. `WORK` at once
-when a list or flag changes, else every 10 s (the display calls a list stale after 30 s). `AI` and `AICAP` as before.
+when a list or flag changes, else every 10 s (the display calls a list stale after 30 s).
 While the display sleeps, only `HELLO`. Polling the host never delays a frame: Host Bridge polls on its own schedule
 and sends the latest values.
 

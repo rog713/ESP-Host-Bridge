@@ -449,72 +449,11 @@ static uint32_t on_work(hk_state_t *s, const char *line, uint64_t now) {
     return ch;
 }
 
-static int8_t get_flag(const char *line, const char *key) {
-    if (!get(line, key)) return -1;
-    if (strcmp(s_val, "1") == 0) return 1;
-    if (strcmp(s_val, "0") == 0) return 0;
-    return -1;
-}
-
-static int64_t get_number(const char *line, const char *key) {
-    unsigned long v = 0;
-    return hb1_get_u32(line, key, &v) ? (int64_t)v : -1;
-}
-
 static void get_b64(const char *line, const char *key, char *out, size_t size) {
     const char *v = NULL;
     size_t len = 0;
     out[0] = '\0';
     if (hb1_find(line, key, &v, &len)) hk_b64_decode_text(v, len, out, size);
-}
-
-static uint32_t on_ai(hk_state_t *s, const char *line, uint64_t now) {
-    hk_ai_t *a = &s->ai;
-    a->has = true;
-    a->at_ms = now;
-    a->adopted = get_flag(line, "ADOPT");
-    a->protect = get_flag(line, "PROTECT");
-    a->vision_ok = get_flag(line, "VLM");
-    a->index_ready = get_flag(line, "IDX");
-    get_b64(line, "CONSOLE", a->console, sizeof(a->console));
-    get(line, "VER");
-    copy_text(a->version, sizeof(a->version), s_val);
-    get_b64(line, "VLMNAME", a->vision_model, sizeof(a->vision_model));
-    get_b64(line, "PROC", a->processors, sizeof(a->processors));
-    a->uptime_s = get_number(line, "UP");
-    a->captions_ok = get_number(line, "CAPOK");
-    a->captions_failed = get_number(line, "CAPFAIL");
-    a->caption_avg_ms = get_number(line, "CAPAVG");
-    a->caption_last_ms = get_number(line, "CAPLAST");
-    a->queue = get_number(line, "QUEUE");
-    a->searches = get_number(line, "SEARCH");
-    return HK_CH_AI;
-}
-
-static uint32_t on_aicap(hk_state_t *s, const char *line) {
-    if (!get(line, "ID") || s_val[0] == '\0') return 0;
-    // A caption already held is replaced where it is; a new one goes on top and the oldest drops off.
-    int slot = -1;
-    for (int i = 0; i < s->caption_count; i++) {
-        if (strcmp(s->captions[i].id, s_val) == 0) slot = i;
-    }
-    if (slot < 0) {
-        const int keep = s->caption_count < HK_CAPTIONS_MAX ? s->caption_count : HK_CAPTIONS_MAX - 1;
-        memmove(&s->captions[1], &s->captions[0], (size_t)keep * sizeof(s->captions[0]));
-        s->caption_count = keep + 1;
-        slot = 0;
-    }
-    hk_caption_t *c = &s->captions[slot];
-    copy_text(c->id, sizeof(c->id), s_val);
-    const int64_t ts = get_number(line, "TS");
-    c->ts = ts > 0 ? (uint32_t)ts : 0;
-    const int64_t ms = get_number(line, "MS");
-    c->ms = ms >= 0 && ms <= 0x7FFFFFFF ? (int32_t)ms : -1;
-    get_b64(line, "CAM", c->camera, sizeof(c->camera));
-    get_b64(line, "DESC", c->desc, sizeof(c->desc));
-    get_b64(line, "TAGS", c->tags, sizeof(c->tags));
-    s->captions_generation++;
-    return HK_CH_CAPTIONS;
 }
 
 // T=ACK: the host's answer to a version 2 command. A frame without a numeric ID answers nothing and is ignored.
@@ -550,8 +489,6 @@ uint32_t hk_state_on_line(hk_state_t *s, const char *line, uint64_t now_ms) {
     if (strcmp(type, "HELLO") == 0) ch |= on_hello(s, line, now_ms);
     else if (strcmp(type, "SYS") == 0) ch |= on_sys(s, line, now_ms);
     else if (strcmp(type, "WORK") == 0) ch |= on_work(s, line, now_ms);
-    else if (strcmp(type, "AI") == 0) ch |= on_ai(s, line, now_ms);
-    else if (strcmp(type, "AICAP") == 0) ch |= on_aicap(s, line);
     else if (strcmp(type, "ACK") == 0) ch |= on_ack(s, line, now_ms);
     // Any other type (SET, WIFI, GET, UPD, or one from a later host) is not state: the caller handles or ignores it.
     return ch;

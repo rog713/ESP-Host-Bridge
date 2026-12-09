@@ -1,4 +1,4 @@
-// hk_state: frames into the snapshot, workloads, Keystone, histories (behaviour.md sections 2, 4, 5).
+// hk_state: frames into the snapshot, workloads, histories (behaviour.md sections 2, 4, 5).
 #include <stdlib.h>
 
 #include "hb1.h"
@@ -222,62 +222,6 @@ static void test_vm_parsing(void) {
     CHECK_INT(v[4].vcpus, -1);
 }
 
-static void test_keystone_status(void) {
-    for (int i = 0; i < HK_VEC_AI_COUNT; i++) {
-        const hk_vec_ai_t *w = &HK_VEC_AI[i];
-        hk_state_init(&S);
-        const uint32_t ch = hk_state_on_line(&S, w->line, 10);
-        CHECK((ch & HK_CH_AI) != 0);
-        CHECK(S.ai.has);
-        CHECK_STR(S.ai.console, w->console);
-        CHECK_STR(S.ai.version, w->version);
-        CHECK_STR(S.ai.vision_model, w->vision_model);
-        CHECK_STR(S.ai.processors, w->processors);
-        CHECK_INT(S.ai.adopted, w->adopted);
-        CHECK_INT(S.ai.protect, w->protect);
-        CHECK_INT(S.ai.vision_ok, w->vision_ok);
-        CHECK_INT(S.ai.index_ready, w->index_ready);
-        CHECK_INT(S.ai.uptime_s, w->uptime_s);
-        CHECK_INT(S.ai.captions_ok, w->captions_ok);
-        CHECK_INT(S.ai.captions_failed, w->captions_failed);
-        CHECK_INT(S.ai.caption_avg_ms, w->caption_avg_ms);
-        CHECK_INT(S.ai.caption_last_ms, w->caption_last_ms);
-        CHECK_INT(S.ai.queue, w->queue);
-        CHECK_INT(S.ai.searches, w->searches);
-    }
-}
-
-static void test_keystone_captions(void) {
-    for (int i = 0; i < HK_VEC_CAPTIONS_COUNT; i++) {
-        const hk_vec_caption_t *w = &HK_VEC_CAPTIONS[i];
-        hk_state_init(&S);
-        CHECK((hk_state_on_line(&S, w->line, 10) & HK_CH_CAPTIONS) != 0);
-        CHECK_INT(S.caption_count, 1);
-        CHECK_STR(S.captions[0].id, w->id);
-        CHECK_STR(S.captions[0].camera, w->camera);
-        CHECK_STR(S.captions[0].desc, w->desc);
-        CHECK_STR(S.captions[0].tags, w->tags);
-        CHECK_INT(S.captions[0].ts, w->ts);
-        CHECK_INT(S.captions[0].ms, w->ms);
-    }
-    // Ten kept, newest first; a caption already held is replaced in place.
-    hk_state_init(&S);
-    for (int i = 0; i < 12; i++) {
-        char line[96];
-        snprintf(line, sizeof(line), "HB1|T=AICAP|ID=e%02d|TS=%d|DESC=YQ==", i, 1000 + i);
-        hk_state_on_line(&S, line, (uint64_t)i);
-    }
-    CHECK_INT(S.caption_count, HK_CAPTIONS_MAX);
-    CHECK_STR(S.captions[0].id, "e11");
-    CHECK_STR(S.captions[9].id, "e02");
-    hk_state_on_line(&S, "HB1|T=AICAP|ID=e05|DESC=Yg==", 50);
-    CHECK_INT(S.caption_count, HK_CAPTIONS_MAX);
-    CHECK_STR(S.captions[6].id, "e05");
-    CHECK_STR(S.captions[6].desc, "b");
-    // No ID: ignored.
-    CHECK((hk_state_on_line(&S, "HB1|T=AICAP|DESC=YQ==", 60) & HK_CH_CAPTIONS) == 0);
-}
-
 static void test_base64(void) {
     char out[16];
     CHECK(hk_b64_decode_text("aGVsbG8=", 8, out, sizeof(out)));
@@ -328,8 +272,6 @@ int main(void) {
     RUN(test_work_vectors);
     RUN(test_docker_parsing);
     RUN(test_vm_parsing);
-    RUN(test_keystone_status);
-    RUN(test_keystone_captions);
     RUN(test_base64);
     RUN(test_history_and_timeout);
     return hk_test_finish("test_state");
